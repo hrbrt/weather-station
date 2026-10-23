@@ -103,8 +103,9 @@ body {
 .radar .layer { position: absolute; left: 0; top: 0; }
 .radar .layer img { position: absolute; display: block; }
 .radar #radarImg { opacity: 0.85; }
+html.dark .radar .base img { -webkit-filter: brightness(0.6); filter: brightness(0.6); }
 .radar img.osm { -webkit-filter: grayscale(1) contrast(0.85) brightness(1.05); filter: grayscale(1) contrast(0.85) brightness(1.05); }
-html.dark .radar img.osm { -webkit-filter: grayscale(1) invert(1) brightness(0.8) contrast(0.9); filter: grayscale(1) invert(1) brightness(0.8) contrast(0.9); }
+html.dark .radar .base img.osm { -webkit-filter: grayscale(1) invert(1) brightness(0.5) contrast(0.9); filter: grayscale(1) invert(1) brightness(0.5) contrast(0.9); }
 .radar .rim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 10px; box-shadow: var(--recess); pointer-events: none; }
 .radar .credit { position: absolute; right: 8px; bottom: 5px; font-size: 9px; color: var(--gray); }
 #skySlot { display: flex; flex: none; }
@@ -670,7 +671,7 @@ function buildMap(dark) {
   var mPerPx = 156543.034 * Math.cos(CONFIG.lat * RAD) / Math.pow(2, z), ring = CONFIG.radarRingMi * 1609.34 / mPerPx;
   MAP = { key: key, url: 'https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=nexrad-n0q-900913&STYLES=&SRS=EPSG:3857&BBOX=' + bbox + '&WIDTH=' + (w * 2) + '&HEIGHT=' + (h * 2) + '&FORMAT=image/png&TRANSPARENT=true', w: w, h: h };
   var cx = f1(w / 2), cy = f1(h / 2);
-  el.innerHTML = '<div class="layer">' + tiles + '</div>' +
+  el.innerHTML = '<div class="layer base">' + tiles + '</div>' +
     '<div class="layer"><img id="radarImg" alt="Radar" width="' + w + '" height="' + h + '" style="left: 0; top: 0; visibility: hidden"></div>' +
     '<div class="layer">' + labels + '</div>' +
     '<svg class="layer" width="' + w + '" height="' + h + '" aria-hidden="true">' +
