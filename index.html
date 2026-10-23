@@ -55,7 +55,7 @@ body {
 .place .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); margin-right: 8px; }
 .place .dot.stale { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gray); }
 .place .sub { color: var(--gray); margin-left: 12px; }
-.clock { display: flex; align-items: baseline; }
+.clock { display: flex; align-items: baseline; margin-top: -6px; }
 .clock .label { margin-right: 14px; }
 
 /* left column */
@@ -108,13 +108,13 @@ html.dark .radar img.osm { -webkit-filter: grayscale(1) invert(1) brightness(0.8
 .radar .rim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 10px; box-shadow: var(--recess); pointer-events: none; }
 .radar .credit { position: absolute; right: 8px; bottom: 5px; font-size: 9px; color: var(--gray); }
 #skySlot { display: flex; flex: none; }
-.radar .tag { position: absolute; left: 10px; top: 8px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #ECE9E2; background: rgba(11,11,10,0.6); padding: 3px 6px; border-radius: 4px; }
+.radar .tag { position: absolute; left: 12px; top: 10px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray); text-shadow: 0 0 3px var(--win), 0 0 3px var(--win); }
 .radar .ph { position: absolute; left: 0; right: 0; bottom: 26px; text-align: center; padding: 0 20px; }
 .week { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .days { display: flex; margin-top: 8px; }
 .day { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .day .val { margin-top: 6px; }
-.bar { position: relative; width: 4px; height: 44px; background: var(--line); border-radius: 2px; margin: 6px 0; }
+.bar { position: relative; width: 4px; height: 68px; background: var(--line); border-radius: 2px; margin: 6px 0; }
 .bar i { position: absolute; left: 0; width: 4px; background: var(--ink); border-radius: 2px; }
 .day .lo { font-size: 15px; color: var(--gray); }
 .day .cap { margin-top: 4px; }
@@ -489,7 +489,7 @@ function render() {
     : 'Offline · showing ' + (STATUS.updated ? fmtT(new Date(STATUS.updated)) : 'last data');
   $('head').innerHTML =
     '<div class="place label"><span class="dot' + (stale || STATUS.sample ? ' stale' : '') + '"></span><span style="color: var(--ink)">' + esc(CONFIG.name) + '</span><span class="sub">' + esc(status) + '</span></div>' +
-    '<div class="clock"><span class="label">' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS[now.getMonth()] + '</span><span class="val">' + fmtT(now) + '</span></div>';
+    '<div class="clock"><span class="label">' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS[now.getMonth()] + '</span><span class="valL">' + fmtT(now) + '</span></div>';
 
   /* hero + dials */
   var dz = [['Comfortable', 55], ['Sticky', 65], ['Oppressive', 999]];
@@ -579,16 +579,19 @@ function skyBlock(now, st) {
 
 function chart(H, W, CH) {
   if (H.length < 2) return '';
-  var n = H.length - 1, rainH = 46, top = 8, plotB = CH - rainH - 6;
+  // on dry days the rain band shrinks to a single line and the temperature gets the room
+  var wetMax = 0; H.forEach(function (h) { wetMax = Math.max(wetMax, h.prcp || 0); });
+  var dry = wetMax < 0.005;
+  var n = H.length - 1, rainH = dry ? 16 : 46, top = 18, plotB = CH - rainH - 6;
   var lo = 1e9, hi = -1e9;
   H.forEach(function (h) { lo = Math.min(lo, h.temp, h.dew); hi = Math.max(hi, h.temp, h.dew); });
   lo = Math.floor((lo - 2) / 10) * 10; hi = Math.ceil((hi + 2) / 10) * 10;
   var X = function (k) { return 1 + k / n * (W - 2); };
   var Y = function (v) { return top + (hi - v) / (hi - lo) * (plotB - top); };
   var g = '', lbl = '';
-  for (var v = hi; v >= lo; v -= 10) { var y = Y(v); g += '<line x1="0" y1="' + f1(y) + '" x2="' + W + '" y2="' + f1(y) + '"></line>'; if (v > lo) lbl += '<text x="4" y="' + f1(y + 14) + '">' + v + '°</text>'; }
+  for (var v = hi; v >= lo; v -= 10) { var y = Y(v); g += '<line x1="0" y1="' + f1(y) + '" x2="' + W + '" y2="' + f1(y) + '"></line>'; lbl += '<text x="8" y="' + f1(y - 4) + '">' + v + '°</text>'; }
   g += '<line x1="0" y1="' + (CH - 1.5) + '" x2="' + W + '" y2="' + (CH - 1.5) + '"></line>';
-  lbl += '<text x="4" y="' + (CH - rainH + 8) + '">Rain</text>';
+  lbl += dry ? '<text x="8" y="' + (CH - 5) + '">No rain next 24 h</text>' : '<text x="8" y="' + (CH - rainH + 8) + '">Rain</text>';
   var pts = function (key) { return H.map(function (h, k) { return f1(X(k)) + ',' + f1(Y(h[key])); }).join(' '); };
   // rain: hourly amounts, smoothed, scaled so 0.25 in/h fills the band
   var mx = 0.25, rd = 'M1 ' + (CH - 2);
@@ -607,10 +610,10 @@ function chart(H, W, CH) {
     '<defs><linearGradient id="rainG" gradientUnits="userSpaceOnUse" x1="0" y1="' + (CH - 2) + '" x2="0" y2="' + (CH - 2 - rainH) + '">' +
     '<stop offset="0" style="stop-color: var(--ink)"></stop><stop offset="0.15" style="stop-color: var(--ink)"></stop><stop offset="0.65" style="stop-color: var(--acc)"></stop><stop offset="1" style="stop-color: var(--acc)"></stop></linearGradient></defs>' +
     '<g style="stroke: var(--line)" stroke-width="1">' + g + '</g>' +
-    '<g style="fill: var(--gray)" font-family="-apple-system, system-ui, sans-serif" font-size="11">' + lbl + '</g>' +
     '<polyline points="' + pts('dew') + '" fill="none" style="stroke: var(--gray)" stroke-width="1.5" stroke-dasharray="5 4"></polyline>' +
     '<polyline points="' + pts('temp') + '" fill="none" style="stroke: var(--ink)" stroke-width="2.5" stroke-linejoin="round"></polyline>' +
-    '<path d="' + rd + '" fill="url(#rainG)"></path>' +
+    (dry ? '' : '<path d="' + rd + '" fill="url(#rainG)"></path>') +
+    '<g style="fill: var(--gray); stroke: var(--bg)" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="-apple-system, system-ui, sans-serif" font-size="11">' + lbl + '</g>' +
     '<line x1="1" y1="0" x2="1" y2="' + CH + '" style="stroke: var(--acc)" stroke-width="2"></line>' +
     '<g style="fill: var(--gray)" font-family="-apple-system, system-ui, sans-serif" font-size="11" text-anchor="end"><text x="' + (W - 4) + '" y="' + f1(sep[0]) + '">Temp</text><text x="' + (W - 4) + '" y="' + f1(sep[1]) + '">Dew pt</text></g>' +
     '</svg><div class="axis cap">' + axis + '</div>';
@@ -622,10 +625,10 @@ function week(D) {
   D.forEach(function (d) { lo = Math.min(lo, d.lo); hi = Math.max(hi, d.hi); });
   var span = Math.max(1, hi - lo);
   return D.map(function (d, k) {
-    var t = new Date(d.t), top = (hi - d.hi) / span * 44, h = Math.max(4, (d.hi - d.lo) / span * 44);
+    var t = new Date(d.t), BH = ALERTS.length ? 44 : 68, top = (hi - d.hi) / span * BH, h = Math.max(4, (d.hi - d.lo) / span * BH);
     return '<div class="day"><span class="label"' + (k === 0 ? ' style="color: var(--ink)"' : '') + '>' + (k === 0 ? 'Today' : DAYS[t.getDay()]) + '</span>' +
       '<span class="val">' + round(d.hi) + '°</span>' +
-      '<span class="bar"><i style="top: ' + f1(top) + 'px; height: ' + f1(h) + 'px"></i></span>' +
+      '<span class="bar" style="height: ' + BH + 'px"><i style="top: ' + f1(top) + 'px; height: ' + f1(h) + 'px"></i></span>' +
       '<span class="lo">' + round(d.lo) + '°</span>' +
       '<span class="cap">' + (d.pop == null ? '' : d.pop + '%') + '</span></div>';
   }).join('');
@@ -672,7 +675,7 @@ function buildMap(dark) {
     '<div class="layer">' + labels + '</div>' +
     '<svg class="layer" width="' + w + '" height="' + h + '" aria-hidden="true">' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + f1(ring) + '" fill="none" style="stroke: var(--ink)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 4"></circle>' +
-      '<text x="' + cx + '" y="' + f1(h / 2 - ring - 4) + '" text-anchor="middle" font-family="-apple-system, system-ui, sans-serif" font-size="10" style="fill: var(--gray)">' + CONFIG.radarRingMi + ' mi</text>' +
+      '<text x="' + f1(w / 2 + ring * 0.71 + 5) + '" y="' + f1(h / 2 - ring * 0.71 - 3) + '" font-family="-apple-system, system-ui, sans-serif" font-size="10" style="fill: var(--gray)">' + CONFIG.radarRingMi + ' mi</text>' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="4.5" style="fill: var(--acc); stroke: var(--win)" stroke-width="2"' + NS + '></circle>' +
     '</svg>' +
     '<span class="tag" id="radarTag"></span><div class="ph cap" id="radarMsg"></div>' +
