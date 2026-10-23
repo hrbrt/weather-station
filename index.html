@@ -85,6 +85,33 @@ body {
 .scell .label { margin-top: 2px; white-space: nowrap; }
 .scell .cap { margin-top: 1px; white-space: nowrap; }
 
+/* tap targets (iOS only sends taps to elements that look clickable) */
+[data-k], #radar, #sheet { cursor: pointer; }
+
+/* detail sheet — same parts as the app's dial sheets */
+#sheet { position: absolute; left: 0; top: 0; width: 1024px; height: 768px; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(143,140,134,0.6); }
+#sheet[hidden] { display: none; }
+html.dark #sheet { background: rgba(11,11,10,0.72); }
+.sheet { width: 600px; box-sizing: border-box; background: var(--bg); border-radius: 20px; padding: 18px 28px 22px; box-shadow: 0 12px 40px rgba(0,0,0,0.25); }
+.sheet > * + * { margin-top: 16px; }
+.shead { display: flex; justify-content: space-between; align-items: center; height: 28px; }
+.done { font-size: 13px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
+.sread { display: flex; align-items: center; padding: 12px; }
+.sread .face { margin-right: 16px; }
+.face.f96 { width: 96px; height: 96px; }
+.sread .txt { display: flex; flex-direction: column; min-width: 0; }
+.sread .txt > * + * { margin-top: 4px; }
+.sread .verdict { font-size: 15px; line-height: 1.45; color: var(--gray); }
+.zbar { position: relative; display: flex; margin-top: 8px; }
+.zbar div { height: 10px; }
+.zbar div + div, .znames span + span { margin-left: 2px; }
+.zbar .mk { position: absolute; top: -5px; width: 3px; height: 20px; margin-left: -1.5px; background: var(--acc); border-radius: 1px; }
+.znames { display: flex; margin-top: 8px; }
+.znames span { min-width: 0; font-size: 11px; color: var(--gray); }
+.znames span.on { color: var(--ink); font-weight: 600; }
+.sheet p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; }
+.sfoot { text-align: center; }
+
 /* right column */
 #right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .sechead { display: flex; justify-content: space-between; }
@@ -137,7 +164,7 @@ html.dark .radar .base img.osm { -webkit-filter: grayscale(1) invert(1) brightne
   <div id="head"></div>
   <div id="left"></div>
   <div id="right"></div>
-</div></div>
+</div><div id="sheet" hidden></div></div>
 
 <script>
 /* ===== Settings — edit these ===== */
@@ -363,9 +390,9 @@ function getJSON(url) {
 }
 function fetchForecast() {
   var core = omURL('&current=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,precipitation,cloud_cover' +
-    '&hourly=temperature_2m,dew_point_2m,precipitation_probability,precipitation,pressure_msl,visibility,uv_index,weather_code' +
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&past_hours=3&forecast_hours=48&forecast_days=7');
-  var extra = omURL('&hourly=cape,lifted_index,total_column_integrated_water_vapour,freezing_level_height,wet_bulb_temperature_2m,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa,temperature_850hPa,temperature_500hPa,geopotential_height_850hPa,geopotential_height_500hPa&past_hours=1&forecast_hours=2');
+    '&hourly=temperature_2m,dew_point_2m,precipitation_probability,precipitation,pressure_msl,visibility,uv_index,weather_code,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&past_hours=24&forecast_hours=48&forecast_days=7');
+  var extra = omURL('&hourly=cape,lifted_index,total_column_integrated_water_vapour,freezing_level_height,wet_bulb_temperature_2m,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa,temperature_850hPa,temperature_500hPa,geopotential_height_850hPa,geopotential_height_500hPa&past_hours=24&forecast_hours=25');
   return Promise.all([getJSON(core), getJSON(extra).catch(function () { return null; })]).then(function (r) {
     DATA = normalize(r[0], r[1]);
     STATUS.live = true; STATUS.sample = false; STATUS.updated = Date.now();
@@ -407,26 +434,46 @@ function normalize(c, x) {
     hourly.push({ t: H.time[k] * 1000, temp: H.temperature_2m[k], dew: H.dew_point_2m[k], pop: H.precipitation_probability[k], prcp: H.precipitation[k], code: H.weather_code[k] });
   }
   var p3 = H.pressure_msl[Math.max(0, i - 3)];
-  var storm = null;
+  var storm = null, stormAt = null, xIdx = {};
   if (x && x.hourly) {
-    var X = x.hourly, XU = x.hourly_units || {}, j = idxNow(X.time);
-    var toKt = 0.868976;
-    var s1 = X.wind_speed_10m[j] * toKt, d1 = X.wind_direction_10m[j] * RAD, s5 = X.wind_speed_500hPa[j] * toKt, d5 = X.wind_direction_500hPa[j] * RAD;
-    var du = (-s5 * Math.sin(d5)) - (-s1 * Math.sin(d1)), dv = (-s5 * Math.cos(d5)) - (-s1 * Math.cos(d1));
-    var t85 = (X.temperature_850hPa[j] - 32) / 1.8, t50 = (X.temperature_500hPa[j] - 32) / 1.8;
+    var X = x.hourly, XU = x.hourly_units || {}, toKt = 0.868976;
     // heights may come back in metres or feet depending on the API's unit settings
     var isFt = function (u) { return /ft|feet/i.test(u || ''); };
-    var dz = (X.geopotential_height_500hPa[j] - X.geopotential_height_850hPa[j]) / 1000;
-    if (isFt(XU.geopotential_height_500hPa) || dz > 8) dz = dz / 3.28084;  // 850→500 hPa is about 4 km, never 8
-    var frz = X.freezing_level_height[j];
-    storm = {
-      cape: num(X.cape[j]), li: num(X.lifted_index[j]),
-      pwat: num(X.total_column_integrated_water_vapour[j] / 25.4),
-      shear: num(Math.sqrt(du * du + dv * dv)),
-      frz: num(isFt(XU.freezing_level_height) ? frz : frz * 3.28084),
-      wetbulb: num(X.wet_bulb_temperature_2m[j]),
-      lapse: num(dz > 0 ? (t85 - t50) / dz : null)
+    X.time.forEach(function (t, k) { xIdx[t] = k; });
+    stormAt = function (j) {
+      if (j == null) return {};
+      var s1 = X.wind_speed_10m[j] * toKt, d1 = X.wind_direction_10m[j] * RAD, s5 = X.wind_speed_500hPa[j] * toKt, d5 = X.wind_direction_500hPa[j] * RAD;
+      var du = (-s5 * Math.sin(d5)) - (-s1 * Math.sin(d1)), dv = (-s5 * Math.cos(d5)) - (-s1 * Math.cos(d1));
+      var t85 = (X.temperature_850hPa[j] - 32) / 1.8, t50 = (X.temperature_500hPa[j] - 32) / 1.8;
+      var dz = (X.geopotential_height_500hPa[j] - X.geopotential_height_850hPa[j]) / 1000;
+      if (isFt(XU.geopotential_height_500hPa) || dz > 8) dz = dz / 3.28084;  // 850→500 hPa is about 4 km, never 8
+      var frz = X.freezing_level_height[j];
+      return {
+        cape: num(X.cape[j]), li: num(X.lifted_index[j]),
+        pwat: num(X.total_column_integrated_water_vapour[j] / 25.4),
+        shear: num(Math.sqrt(du * du + dv * dv)),
+        low: [num(s1), X.wind_direction_10m[j]], up: [num(s5), X.wind_direction_500hPa[j]],
+        frz: num(isFt(XU.freezing_level_height) ? frz : frz * 3.28084),
+        wetbulb: num(X.wet_bulb_temperature_2m[j]),
+        lapse: num(dz > 0 ? (t85 - t50) / dz : null)
+      };
     };
+    storm = stormAt(idxNow(X.time));
+  }
+  // 24 h back and 24 h ahead of every reading, for the detail sheets
+  var keys = ['fog', 'wind', 'pres', 'pop', 'base', 'vis', 'rh', 'uv', 'cape', 'li', 'pwat', 'shear', 'frz', 'wetbulb', 'lapse'];
+  var series = { t: [], now: 0, v: {} };
+  keys.forEach(function (k) { series.v[k] = []; });
+  for (var q = Math.max(0, i - 24); q <= Math.min(H.time.length - 1, i + 24); q++) {
+    if (q === i) series.now = series.t.length;
+    series.t.push(H.time[q] * 1000);
+    var gap = H.temperature_2m[q] - H.dew_point_2m[q], vm = H.visibility[q];
+    var st = stormAt ? stormAt(xIdx[H.time[q]]) : {};
+    var row = { fog: Math.max(0, gap), wind: H.wind_speed_10m ? H.wind_speed_10m[q] : null, pres: H.pressure_msl[q], pop: H.precipitation_probability[q],
+      base: H.cloud_cover && H.cloud_cover[q] != null && H.cloud_cover[q] < 10 ? null : Math.max(0, gap / 4.4 * 1000),
+      vis: vm == null ? null : Math.min(10, U.visibility === 'ft' ? vm / 5280 : vm / 1609.34),
+      rh: H.relative_humidity_2m ? H.relative_humidity_2m[q] : null, uv: H.uv_index[q] };
+    keys.forEach(function (k) { var v = k in row ? row[k] : st[k]; series.v[k].push(v == null || isNaN(v) ? null : v); });
   }
   var D = c.daily, daily = [];
   for (var d = 0; d < D.time.length && d < 7; d++) daily.push({ t: D.time[d] * 1000, hi: D.temperature_2m_max[d], lo: D.temperature_2m_min[d], pop: D.precipitation_probability_max[d], code: D.weather_code[d] });
@@ -435,7 +482,7 @@ function normalize(c, x) {
     cur: { temp: cur.temperature_2m, feels: cur.apparent_temperature, dew: cur.dew_point_2m, rh: cur.relative_humidity_2m,
       pres: cur.pressure_msl, pres3: p3, wspd: cur.wind_speed_10m, wdir: cur.wind_direction_10m, gust: cur.wind_gusts_10m,
       code: cur.weather_code, cloud: cur.cloud_cover, vis: vis, uv: H.uv_index[i] },
-    hourly: hourly, daily: daily, storm: storm
+    hourly: hourly, daily: daily, storm: storm, series: series
   };
 }
 
@@ -515,17 +562,18 @@ function render() {
     [faceArc((c.uv || 0) / 11, 'UV index ' + round(c.uv || 0)), String(round(c.uv || 0)), 'UV'],
     [faceArc(S.cape == null ? 0 : S.cape / 4000, 'Storm fuel ' + (S.cape == null ? 'unknown' : round(S.cape) + ' joules per kilogram')), S.cape == null ? '—' : comma(S.cape) + ' J/kg', 'Storm fuel']
   ];
-  var dh = dials.map(function (d) { return '<div class="dial">' + d[0] + '<span class="val">' + d[1] + '</span><span class="label">' + d[2] + '</span></div>'; }).join('');
+  var dkeys = ['fog', 'wind', 'pres', 'pop', 'base', 'vis', 'rh', 'uv', 'cape'];
+  var dh = dials.map(function (d, n) { return '<div class="dial" data-k="' + dkeys[n] + '">' + d[0] + '<span class="val">' + d[1] + '</span><span class="label">' + d[2] + '</span></div>'; }).join('');
 
-  function srow(label, v, verdict) { return '<div class="scell"><span class="val">' + v + '</span><span class="label">' + label + '</span><span class="cap">' + (verdict || '&nbsp;') + '</span></div>'; }
+  function srow(label, v, verdict, k) { return '<div class="scell" data-k="' + k + '"><span class="val">' + v + '</span><span class="label">' + label + '</span><span class="cap">' + (verdict || '&nbsp;') + '</span></div>'; }
   var dash = '—';
   var storm =
-    srow('Instability', S.li == null ? dash : (S.li < 0 ? '−' : '+') + (Math.abs(S.li) >= 10 ? round(Math.abs(S.li)) : f1(Math.abs(S.li)).replace('.0', '')), S.li == null ? '' : zone(S.li, [['Very unstable', -5.5], ['Unstable', -2.5], ['Slightly', 0], ['Stable', 99]])) +
-    srow('Moisture', S.pwat == null ? dash : f2(S.pwat) + '″', S.pwat == null ? '' : zone(S.pwat, [['Dry', 0.75], ['Moist', 1.25], ['Heavy', 1.75], ['Flooding', 99]])) +
-    srow('Organization', S.shear == null ? dash : round(S.shear) + ' kt', S.shear == null ? '' : zone(S.shear, [['Weak', 20], ['Some', 35], ['Organized', 50], ['Supercells', 999]])) +
-    srow('Freezing', S.frz == null ? dash : comma(Math.round(S.frz / 100) * 100) + ' ft', S.frz == null ? '' : zone(S.frz, [['Snow', 1500], ['Mix', 4000], ['Rain, not snow', 1e9]])) +
-    srow('Heat stress', S.wetbulb == null ? dash : round(S.wetbulb) + '°', S.wetbulb == null ? '' : zone(S.wetbulb, [['Low', 75], ['Moderate', 80], ['High', 85], ['Dangerous', 999]])) +
-    srow('Air stability', S.lapse == null ? dash : f1(S.lapse) + ' °C/km', S.lapse == null ? '' : zone(S.lapse, [['Stable', 5.5], ['Typical', 7], ['Steep', 8], ['Very steep', 99]]));
+    srow('Instability', S.li == null ? dash : (S.li < 0 ? '−' : '+') + (Math.abs(S.li) >= 10 ? round(Math.abs(S.li)) : f1(Math.abs(S.li)).replace('.0', '')), S.li == null ? '' : zone(S.li, [['Very unstable', -5.5], ['Unstable', -2.5], ['Slightly', 0], ['Stable', 99]]), 'li') +
+    srow('Moisture', S.pwat == null ? dash : f2(S.pwat) + '″', S.pwat == null ? '' : zone(S.pwat, [['Dry', 0.75], ['Moist', 1.25], ['Heavy', 1.75], ['Flooding', 99]]), 'pwat') +
+    srow('Organization', S.shear == null ? dash : round(S.shear) + ' kt', S.shear == null ? '' : zone(S.shear, [['Weak', 20], ['Some', 35], ['Organized', 50], ['Supercells', 999]]), 'shear') +
+    srow('Freezing', S.frz == null ? dash : comma(Math.round(S.frz / 100) * 100) + ' ft', S.frz == null ? '' : zone(S.frz, [['Snow', 1500], ['Mix', 4000], ['Rain, not snow', 1e9]]), 'frz') +
+    srow('Heat stress', S.wetbulb == null ? dash : round(S.wetbulb) + '°', S.wetbulb == null ? '' : zone(S.wetbulb, [['Low', 75], ['Moderate', 80], ['High', 85], ['Dangerous', 999]]), 'wetbulb') +
+    srow('Air stability', S.lapse == null ? dash : f1(S.lapse) + ' °C/km', S.lapse == null ? '' : zone(S.lapse, [['Stable', 5.5], ['Typical', 7], ['Steep', 8], ['Very steep', 99]], 'lapse'));
 
   $('left').innerHTML =
     '<div class="window hero">' +
@@ -647,6 +695,7 @@ function buildMap(dark) {
   var w = el.clientWidth, h = el.clientHeight, z = CONFIG.radarZoom;
   var key = [dark, w, h, z].join('|');
   if (MAP && MAP.key === key) return;
+  if (LOOP) { clearTimeout(LOOP.timer); LOOP = null; }
   var c = worldPx(CONFIG.lat, CONFIG.lon, z), x0 = c[0] - w / 2, y0 = c[1] - h / 2;
   // base map: Esri gray canvas, drawn one zoom deeper at half size so it stays sharp on the retina screen.
   // If an Esri tile ever fails, that tile falls back to OpenStreetMap shown in grey.
@@ -685,7 +734,7 @@ function buildMap(dark) {
   fetchRadar();
 }
 function radarLabel() {
-  var tag = $('radarTag'), msg = $('radarMsg'); if (!tag) return;
+  var tag = $('radarTag'), msg = $('radarMsg'); if (!tag || LOOP) return;
   tag.innerHTML = 'Radar' + (radarStamp ? ' · ' + fmtT(new Date(radarStamp)) : '');
   msg.innerHTML = radarOK === false ? 'Radar unavailable right now · retrying every ' + CONFIG.radarEveryMin + ' min' : '';
 }
@@ -697,12 +746,251 @@ function fetchRadar() {
     radarOK = true; radarStamp = Date.now();
     if (!MAP || MAP.key !== key) return;
     MAP.src = src;
-    var r = $('radarImg'); if (r) { r.src = src; r.style.visibility = 'visible'; }
+    var r = $('radarImg'); if (r) { r.src = src; if (!LOOP) r.style.visibility = 'visible'; }
     radarLabel();
   };
   img.onerror = function () { radarOK = false; radarLabel(); };
   img.src = src;
 }
+
+/* ===== detail sheets: tap a dial or storm reading ===== */
+function faceCenter(v, range, aria) {
+  var a = clamp(v / range * 120, -120, 120), p = P(a, 28);
+  return wrap(DISC +
+    '<path d="M11.75 50 A28 28 0 1 1 60.25 50" fill="none" style="stroke: var(--line)" stroke-width="3" stroke-linecap="round"></path>' +
+    '<path d="M36 8 A28 28 0 0 ' + (a < 0 ? 0 : 1) + ' ' + f2(p[0]) + ' ' + f2(p[1]) + '" fill="none" style="stroke: var(--ink)" stroke-width="3" stroke-linecap="round"></path>' +
+    '<line x1="36" y1="3" x2="36" y2="12" style="stroke: var(--ink)" stroke-width="1.5"></line>' +
+    '<g style="fill: var(--gray)" font-family="-apple-system, system-ui, sans-serif" font-size="11" text-anchor="middle"><text x="16" y="64">−</text><text x="56" y="64">+</text></g>' +
+    '<g transform="rotate(' + f2(a) + ' 36 36)"><line x1="36" y1="36" x2="36" y2="13" style="stroke: var(--acc)" stroke-width="2" stroke-linecap="round"' + NS + '></line></g>' +
+    '<circle cx="36" cy="36" r="3.5" style="fill: var(--ink)"></circle>', aria);
+}
+function faceHodo(low, up, aria) {
+  // wind near the ground (ink) and at 18,000 ft (orange), drawn the way the wind blows; the ring is 60 kt
+  function tip(w) { var s = Math.min(30, (w[0] || 0) / 60 * 24), d = ((w[1] || 0) + 180) * RAD; return [f2(36 + s * Math.sin(d)), f2(36 - s * Math.cos(d))]; }
+  var a = tip(low), b = tip(up);
+  return wrap(DISC +
+    '<circle cx="36" cy="36" r="24" fill="none" style="stroke: var(--line)" stroke-width="1" stroke-dasharray="2 3"></circle>' +
+    '<line x1="36" y1="36" x2="' + a[0] + '" y2="' + a[1] + '" style="stroke: var(--ink)" stroke-width="2.5" stroke-linecap="round"></line>' +
+    '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="3" style="fill: var(--ink)"></circle>' +
+    '<line x1="36" y1="36" x2="' + b[0] + '" y2="' + b[1] + '" style="stroke: var(--acc)" stroke-width="2.5" stroke-linecap="round"' + NS + '></line>' +
+    '<circle cx="' + b[0] + '" cy="' + b[1] + '" r="3.5" style="fill: var(--acc)"' + NS + '></circle>' +
+    '<circle cx="36" cy="36" r="2.5" style="fill: var(--ink)"></circle>', aria);
+}
+function big(face) { return face.replace(/width="72" height="72"/, 'width="96" height="96"').replace('class="face"', 'class="face f96"'); }
+
+/* scales, thresholds and wording match the app's Dial Content Table */
+var METRICS = {
+  fog: { label: 'Fog gap', unit: '°F', y: [0, 20], zones: [['Fog likely', 0, 3], ['Possible', 3, 6], ['Unlikely', 6, 30]], th: [[3, 'Fog likely'], [6, 'Possible']],
+    f: function (v) { return round(v) + '°'; }, face: function (v) { return faceArc(v / 30, 'Fog gap'); },
+    meaning: 'The gap between the temperature and the dew point. When it closes to a few degrees, the air is nearly saturated and fog can form.', foot: 'Temperature minus dew point' },
+  wind: { label: 'Wind', unit: 'mph', y: [0, 30], zones: [['Light', 0, 10], ['Breezy', 10, 20], ['Windy', 20, 30], ['Very windy', 30, 50]], th: [[20, 'Windy']],
+    f: function (v) { return round(v) + ' mph'; }, face: function () { return faceCompass(DATA.cur.wdir, 'Wind direction'); },
+    meaning: 'Wind speed is the steady average; gusts are short bursts on top. The arrow points where the air is going, so a southwest wind blows toward the northeast. When it swings to the northwest, the front has passed and drier air follows.', foot: 'Wind at 10 m' },
+  pres: { label: 'Pressure', unit: 'hPa', y: [1004, 1020], zones: [['Stormy', 980, 1000], ['Unsettled', 1000, 1010], ['Fair', 1010, 1020], ['Settled', 1020, 1040]], th: [[1010, 'Unsettled below']],
+    f: function (v) { return round(v) + ' hPa'; }, face: function (v) { return faceBaro((v - 980) / 60, 'Pressure'); },
+    meaning: 'Air pressure is the weight of the air above you. Falling pressure usually means clouds and rain are coming; rising pressure means clearing.', foot: 'Sea-level pressure' },
+  pop: { label: 'Rain chance', unit: '%', y: [0, 100], zones: [['Slight', 0, 30], ['Chance', 30, 60], ['Likely', 60, 80], ['Expected', 80, 100]], th: [[60, 'Likely']],
+    f: function (v) { return round(v) + '%'; }, face: function (v) { return faceRing(v / 100, 'Rain chance'); },
+    meaning: 'Rain chance is how likely it is that at least 0.01 in of rain falls at your spot. 70% means rain on about 7 of 10 days like today, not rain for 70% of the time.', foot: 'Hourly chance of 0.01 in or more' },
+  base: { label: 'Cloud base', unit: 'ft', y: [0, 8000], zones: [['Very low', 0, 1000], ['Low', 1000, 3000], ['Mid', 3000, 12000], ['High', 12000, 15000]], th: [[1000, 'Fog risk below']],
+    f: function (v) { return v == null ? 'Clear' : comma(Math.round(v / 100) * 100) + ' ft'; }, face: function (v) { return faceColumn(v == null ? 1 : v / 12000, 'Cloud base'); },
+    meaning: 'The cloud base is the height of the bottom of the clouds. Low bases mean gray skies and drizzle. Below about 1,000 ft clouds can reach the ground as fog. Gaps in the line are clear-sky hours.', foot: 'Estimated from the temperature–dew point spread' },
+  vis: { label: 'Visibility', unit: 'mi', y: [0, 10], zones: [['Poor', 0, 1], ['Reduced', 1, 3], ['Fair', 3, 5], ['Good', 5, 10]], th: [[1, 'Poor'], [3, 'Reduced']],
+    f: function (v) { return (v >= 9.95 ? '10' : v < 1 ? f1(v) : round(v)) + ' mi'; }, face: function (v) { return faceArc(v / 10, 'Visibility'); },
+    meaning: 'How far you can see clearly. Fog, heavy rain and smoke bring it down.', foot: 'Model visibility' },
+  rh: { label: 'Humidity', unit: '%', y: [0, 100], zones: [['Dry', 0, 30], ['Comfortable', 30, 60], ['Humid', 60, 100]], th: [[30, 'Dry below'], [60, 'Humid']],
+    f: function (v) { return round(v) + '%'; }, face: function (v) { return faceRing(v / 100, 'Humidity'); },
+    meaning: 'How close the air is to holding all the moisture it can, at its current temperature. For how muggy it feels, dew point is the better guide.', foot: 'Relative humidity at 2 m' },
+  uv: { label: 'UV', unit: 'index', y: [0, 8], zones: [['Low', 0, 3], ['Moderate', 3, 6], ['High', 6, 8], ['Very high', 8, 12]], th: [[3, 'Moderate'], [6, 'High']],
+    f: function (v) { return String(round(v)); }, face: function (v) { return faceArc(v / 11, 'UV index'); },
+    meaning: "The strength of the sun's burning ultraviolet light. From 3 up, use sun protection; from 8, extra protection.", foot: 'UV index' },
+  cape: { label: 'Storm fuel', unit: 'J/kg', y: [0, 2000], zones: [['Weak', 0, 500], ['Moderate', 500, 1500], ['Strong', 1500, 2500], ['Extreme', 2500, 4000]], th: [[500, 'Moderate'], [1500, 'Strong']],
+    f: function (v) { return comma(v) + ' J/kg'; }, face: function (v) { return faceArc(v / 4000, 'Storm fuel'); },
+    meaning: 'The energy available to lift air into thunderstorms. More fuel means stronger updrafts if storms form.', foot: 'CAPE' },
+  li: { label: 'Instability', unit: '°C', y: [-6, 6], zones: [['Very unstable', -8, -5.5], ['Unstable', -5.5, -2.5], ['Slightly', -2.5, 0], ['Stable', 0, 8]], th: [[0, 'Stable above']],
+    f: function (v) { return (v < 0 ? '−' : '+') + (Math.abs(v) >= 10 ? round(Math.abs(v)) : f1(Math.abs(v)).replace('.0', '')); }, face: function (v) { return faceCenter(v, 8, 'Instability'); },
+    meaning: 'How eagerly air rises once it starts. Below zero, rising air keeps rising, which helps storms grow.', foot: 'Lifted index' },
+  pwat: { label: 'Moisture', unit: 'in', y: [0, 2], zones: [['Dry', 0, 0.75], ['Moist', 0.75, 1.25], ['Heavy', 1.25, 1.75], ['Flooding', 1.75, 2.5]], th: [[1.25, 'Heavy rain possible']],
+    f: function (v) { return f2(v) + '″'; }, face: function (v) { return faceArc(v / 2.5, 'Moisture'); },
+    meaning: 'All the water vapor in the air above you. High values mean any rain can fall heavily.', foot: 'Precipitable water' },
+  shear: { label: 'Organization', unit: 'kt', y: [0, 60], zones: [['Weak', 0, 20], ['Some', 20, 35], ['Organized', 35, 50], ['Supercells', 50, 70]], th: [[35, 'Organized storms possible']],
+    f: function (v) { return round(v) + ' kt'; }, face: function () { var S = DATA.storm || {}; return faceHodo(S.low || [0, 0], S.up || [0, 0], 'Wind near the ground and aloft'); },
+    meaning: 'How much the wind changes speed and direction with height. More change helps storms organize and last longer.', foot: 'Ground to 18,000 ft (500 hPa) shear' },
+  frz: { label: 'Freezing height', unit: 'ft', y: [0, 16000], zones: [['Snow', 0, 1500], ['Mix', 1500, 4000], ['Rain', 4000, 16000]], th: [[4000, 'Rain or snow below']],
+    f: function (v) { return comma(Math.round(v / 100) * 100) + ' ft'; }, face: function (v) { return faceColumn(v / 16000, 'Freezing height'); },
+    meaning: 'The height where the air drops below freezing. Near the ground, rain can turn to snow or ice.', foot: 'Freezing level' },
+  wetbulb: { label: 'Heat stress', unit: '°F', y: [40, 90], zones: [['Low', 32, 75], ['Moderate', 75, 80], ['High', 80, 85], ['Dangerous', 85, 95]], th: [[75, 'Moderate'], [85, 'Dangerous']],
+    f: function (v) { return round(v) + '°'; }, face: function (v) { return faceArc((v - 32) / 63, 'Heat stress'); },
+    meaning: 'How well sweat can cool you, measured by the wet-bulb temperature. High values make exertion outdoors dangerous.', foot: 'Wet-bulb temperature' },
+  lapse: { label: 'Air stability', unit: '°C/km', y: [4, 9], zones: [['Stable', 4, 5.5], ['Typical', 5.5, 7], ['Steep', 7, 8], ['Very steep', 8, 10]], th: [[7, 'Steep']],
+    f: function (v) { return f1(v) + ' °C/km'; }, face: function (v) { return faceArc((v - 4) / 6, 'Air stability'); },
+    meaning: 'How quickly air cools with height. Steep rates let storms grow taller and stronger.', foot: '850–500 hPa lapse rate' }
+};
+
+function detailValue(k) {
+  var c = DATA.cur, S = DATA.storm || {}, s = DATA.series, v = s ? s.v[k][s.now] : null;
+  if (k === 'wind') return c.wspd;
+  if (k === 'pres') return c.pres;
+  if (k === 'rh') return c.rh;
+  if (k === 'fog') return c.temp - c.dew;
+  if (k === 'base') return c.cloud != null && c.cloud < 10 ? null : Math.max(0, (c.temp - c.dew) / 4.4 * 1000);
+  if (k === 'vis') return c.vis == null ? null : Math.min(10, c.vis);
+  if (k in S) return S[k];
+  return v;
+}
+
+function detailChart(m, s, k) {
+  var W = 544, CH = 176, vals = s.v[k], n = vals.length - 1;
+  if (n < 2) return '';
+  var lo = m.y[0], hi = m.y[1];
+  vals.forEach(function (v) { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
+  // round the range out to tidy numbers so the three gridlines land on round values
+  var raw = (hi - lo) / 2, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), step = mag;
+  [1, 2, 2.5, 5, 10].some(function (m) { step = m * mag; return step >= raw; });
+  lo = Math.floor(lo / step) * step; hi = lo + 2 * step;
+  while (hi < Math.max.apply(null, vals.filter(function (v) { return v != null; }).concat([m.y[1]]))) { step = step * 2; lo = Math.floor(lo / step) * step; hi = lo + 2 * step; }
+  var X = function (q) { return 1 + (q - s.now + 24) / 48 * (W - 2); };
+  var Y = function (v) { return 8 + (hi - v) / (hi - lo) * (CH - 16); };
+  function line(from, to) {
+    var d = '', pen = false;
+    for (var q = from; q <= to; q++) {
+      var v = vals[q];
+      if (v == null) { pen = false; continue; }
+      d += (pen ? ' L' : ' M') + f1(X(q)) + ' ' + f1(Y(v)); pen = true;
+    }
+    return d;
+  }
+  var mid = (hi + lo) / 2, g = '', t = '', thr = '';
+  [hi, mid, lo].forEach(function (v) { g += '<line x1="0" y1="' + f1(Y(v)) + '" x2="' + W + '" y2="' + f1(Y(v)) + '"></line>'; });
+  t = '<text x="8" y="' + f1(Y(hi) + 14) + '">' + m.f(hi).replace(' ' + m.unit, '') + '</text><text x="8" y="' + f1(Y(mid) - 4) + '">' + m.f(mid).replace(' ' + m.unit, '') + '</text><text x="8" y="' + f1(Y(lo) - 4) + '">' + m.f(lo).replace(' ' + m.unit, '') + '</text>';
+  m.th.forEach(function (th) {
+    if (th[0] <= lo || th[0] >= hi) return;
+    var y = Y(th[0]), ly = y - 4;
+    // two lines close together: the lower line's label goes underneath it so the labels don't collide
+    m.th.forEach(function (o) { if (o !== th && o[0] > lo && o[0] < hi && Math.abs(Y(o[0]) - y) < 16 && y > Y(o[0])) ly = y + 13; });
+    thr += '<line x1="40" y1="' + f1(y) + '" x2="' + W + '" y2="' + f1(y) + '" style="stroke: var(--gray)" stroke-width="1" stroke-dasharray="3 3"></line>' +
+      '<text x="' + (W - 4) + '" y="' + f1(ly) + '" text-anchor="end">' + th[1] + '</text>';
+  });
+  var nowX = f1(X(s.now));
+  function tick(q) { var d = new Date(s.t[Math.max(0, Math.min(n, q))]); return pad(d.getHours()) + ':00'; }
+  var first = new Date(s.t[0]), last = new Date(s.t[n]);
+  var ticks = [DAYS[first.getDay()] + ' ' + tick(0), tick(s.now - 12), 'Now', tick(s.now + 12), DAYS[last.getDay()] + ' ' + tick(n)];
+  var lab = 'font-family="-apple-system, system-ui, sans-serif" font-size="11" style="fill: var(--gray); stroke: var(--bg)" stroke-width="4" stroke-linejoin="round" paint-order="stroke"';
+  return '<div><div class="sechead label"><span>Past 24 h · next 24 h</span><span>' + m.unit + '</span></div>' +
+    '<svg width="' + W + '" height="' + CH + '" viewBox="0 0 ' + W + ' ' + CH + '" style="display: block; margin-top: 8px" role="img" aria-label="' + esc(m.label) + ', past 24 hours and next 24 hours">' +
+    '<g style="stroke: var(--line)" stroke-width="1">' + g + '</g>' + thr.replace(/<text /g, '<text ' + lab + ' ') +
+    '<path d="' + line(0, s.now) + '" fill="none" style="stroke: var(--ink)" stroke-width="2.5" stroke-linejoin="round"></path>' +
+    '<path d="' + line(s.now, n) + '" fill="none" style="stroke: var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-dasharray="5 3"></path>' +
+    '<line x1="' + nowX + '" y1="0" x2="' + nowX + '" y2="' + CH + '" style="stroke: var(--acc)" stroke-width="2"></line>' +
+    '<g ' + lab + '>' + t + '</g></svg>' +
+    '<div class="axis cap">' + ticks.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div></div>';
+}
+
+function trendLine(m, s, k, now) {
+  if (!s || now == null) return '';
+  var vals = s.v[k], best = null, bq = null, worst = null, wq = null;
+  for (var q = s.now + 1; q <= Math.min(vals.length - 1, s.now + 12); q++) {
+    var v = vals[q]; if (v == null) continue;
+    if (best == null || v > best) { best = v; bq = q; }
+    if (worst == null || v < worst) { worst = v; wq = q; }
+  }
+  if (best == null) return '';
+  var span = (m.y[1] - m.y[0]) * 0.1;
+  var at = function (q) { var d = new Date(s.t[q]); return pad(d.getHours()) + ':00'; };
+  if (best - now > span && (best - now) >= (now - worst)) return ' Rises to ' + m.f(best) + ' around ' + at(bq) + '.';
+  if (now - worst > span) return ' Falls to ' + m.f(worst) + ' around ' + at(wq) + '.';
+  return ' Holding steady for the next 12 hours.';
+}
+
+var sheetTimer = null;
+function openDetail(k) {
+  var m = METRICS[k]; if (!m || !DATA) return;
+  var s = DATA.series, v = detailValue(k);
+  var dark = document.documentElement.className === 'dark';
+  var steps = dark ? ['#34322F', '#5E5B55', '#9C978E', '#ECE9E2'] : ['#CFCBC2', '#9A958B', '#5E5B55', '#1B1B1A'];
+  var zMin = m.zones[0][1], span = m.zones[m.zones.length - 1][2] - zMin;
+  var wts = m.zones.map(function (z) { return Math.max(z[2] - z[1], span * 0.16); }), total = wts.reduce(function (a, b) { return a + b; }, 0);
+  var mk = 0, cv = v == null ? (k === 'base' ? 12000 : zMin) : clamp(v, zMin, m.zones[m.zones.length - 1][2] - 0.001);
+  m.zones.forEach(function (z, n) { if (cv >= z[2]) mk += wts[n]; else if (cv >= z[1]) mk += wts[n] * (cv - z[1]) / (z[2] - z[1]); });
+  var zoneNow = v == null && k === 'base' ? 'High' : '';
+  var bars = '', names = '';
+  m.zones.forEach(function (z, n) {
+    var on = zoneNow ? z[0] === zoneNow : (cv >= z[1] && cv < z[2]);
+    bars += '<div style="-webkit-box-flex: ' + wts[n].toFixed(2) + '; -webkit-flex: ' + wts[n].toFixed(2) + '; flex: ' + wts[n].toFixed(2) + '; background: ' + steps[n] + '"></div>';
+    names += '<span class="' + (on ? 'on' : '') + '" style="-webkit-flex: ' + wts[n].toFixed(2) + '; flex: ' + wts[n].toFixed(2) + '">' + z[0] + '</span>';
+    if (on) zoneNow = z[0];
+  });
+  var verdict = v == null ? (k === 'base' ? 'Clear skies overhead.' : 'No reading right now.') : zoneNow + '.' + trendLine(m, s, k, v);
+  var now = new Date();
+  $('sheet').innerHTML = '<div class="sheet">' +
+    '<div class="shead"><span class="label">' + esc(CONFIG.name) + ' · ' + fmtT(now) + '</span><span class="done">Done</span></div>' +
+    '<div class="window sread">' + big(m.face(k === 'base' ? v : (v == null ? 0 : v))) + '<div class="txt"><span class="label">' + m.label + '</span><span class="valL">' + (v == null ? (k === 'base' ? 'Clear' : '—') : m.f(v)) + '</span><span class="verdict">' + verdict + '</span></div></div>' +
+    (s ? detailChart(m, s, k) : '') +
+    '<div><span class="label">Scale</span><div class="zbar">' + bars + '<div class="mk" style="left: ' + (mk / total * 100).toFixed(1) + '%"></div></div><div class="znames">' + names + '</div></div>' +
+    '<div><span class="label">What it means</span><p>' + m.meaning + '</p></div>' +
+    '<div class="cap sfoot">' + m.foot + ' · Open-Meteo · Tap anywhere to close</div>' +
+    '</div>';
+  $('sheet').hidden = false;
+  clearTimeout(sheetTimer);
+  sheetTimer = setTimeout(closeDetail, 30e3);
+}
+function closeDetail() { clearTimeout(sheetTimer); var el = $('sheet'); el.hidden = true; el.innerHTML = ''; }
+
+/* ===== radar loop: tap the radar for the last hour, animated, then back to the still ===== */
+var LOOP = null;
+function startLoop() {
+  if (!MAP || LOOP) return;
+  var layer = $('radarImg'); if (!layer) return;
+  var holder = layer.parentNode, mins = [55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0], loaded = 0;
+  var t0 = Math.floor(Date.now() / 6e4);
+  LOOP = { frames: [], i: 0, timer: null, end: null, stamp: Date.now() };
+  $('radarTag').innerHTML = 'Radar · loading loop…';
+  mins.forEach(function (m, n) {
+    var img = new Image();
+    img.width = MAP.w; img.height = MAP.h;
+    img.style.cssText = 'position: absolute; left: 0; top: 0; visibility: hidden; opacity: 0.85';
+    img.onload = img.onerror = function () { loaded++; if (loaded === mins.length && LOOP) playLoop(); };
+    img.src = MAP.url.replace('LAYERS=nexrad-n0q-900913', 'LAYERS=nexrad-n0q-900913' + (m ? '-m' + pad(m) + 'm' : '')) + '&t=' + t0;
+    LOOP.frames.push({ img: img, ago: m });
+    holder.appendChild(img);
+  });
+}
+function playLoop() {
+  $('radarImg').style.visibility = 'hidden';
+  var started = Date.now();
+  function step() {
+    if (!LOOP) return;
+    var f = LOOP.frames;
+    f.forEach(function (fr, n) { fr.img.style.visibility = n === LOOP.i ? 'visible' : 'hidden'; });
+    var fr = f[LOOP.i];
+    $('radarTag').innerHTML = 'Radar loop · ' + fmtT(new Date(LOOP.stamp - fr.ago * 6e4)) + (fr.ago ? '' : ' · now');
+    var last = LOOP.i === f.length - 1;
+    LOOP.i = (LOOP.i + 1) % f.length;
+    if (Date.now() - started > 60e3 && last) { stopLoop(); return; }
+    LOOP.timer = setTimeout(step, last ? 1500 : 400);
+  }
+  step();
+}
+function stopLoop() {
+  if (!LOOP) return;
+  clearTimeout(LOOP.timer);
+  LOOP.frames.forEach(function (fr) { if (fr.img.parentNode) fr.img.parentNode.removeChild(fr.img); });
+  LOOP = null;
+  var r = $('radarImg'); if (r && radarStamp) r.style.visibility = 'visible';
+  radarLabel();
+}
+
+/* one tap handler for the whole page */
+document.addEventListener('click', function (e) {
+  if (!$('sheet').hidden) { closeDetail(); return; }
+  var el = e.target;
+  while (el && el !== document.body) {
+    var k = el.getAttribute && el.getAttribute('data-k');
+    if (k) { openDetail(k); return; }
+    if (el.id === 'radar') { if (LOOP) stopLoop(); else startLoop(); return; }
+    el = el.parentNode;
+  }
+});
 
 /* fit the 1024×768 layout to whatever screen it is on */
 function fit() {
