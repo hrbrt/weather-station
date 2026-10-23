@@ -103,6 +103,8 @@ body {
 .radar .layer { position: absolute; left: 0; top: 0; }
 .radar .layer img { position: absolute; display: block; }
 .radar #radarImg { opacity: 0.85; }
+.radar img.osm { -webkit-filter: grayscale(1) contrast(0.85) brightness(1.05); filter: grayscale(1) contrast(0.85) brightness(1.05); }
+html.dark .radar img.osm { -webkit-filter: grayscale(1) invert(1) brightness(0.8) contrast(0.9); filter: grayscale(1) invert(1) brightness(0.8) contrast(0.9); }
 .radar .rim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 10px; box-shadow: var(--recess); pointer-events: none; }
 .radar .credit { position: absolute; right: 8px; bottom: 5px; font-size: 9px; color: var(--gray); }
 #skySlot { display: flex; flex: none; }
@@ -624,8 +626,8 @@ function week(D) {
   }).join('');
 }
 
-/* radar: a quiet street map centred on town, with the latest NEXRAD composite laid over it.
-   Map tiles: CARTO (OpenStreetMap). Radar: Iowa Environmental Mesonet, updated every 5 minutes. */
+/* radar: a quiet grey map centred on town, with the latest NEXRAD composite laid over it.
+   Map tiles: Esri gray canvas (OpenStreetMap as backup). Radar: Iowa Environmental Mesonet, updated every 5 minutes. */
 var MAP = null, radarStamp = 0, radarOK = null;
 function worldPx(lat, lon, z) {
   var n = 256 * Math.pow(2, z), s = Math.sin(lat * RAD);
@@ -637,10 +639,21 @@ function buildMap(dark) {
   var key = [dark, w, h, z].join('|');
   if (MAP && MAP.key === key) return;
   var c = worldPx(CONFIG.lat, CONFIG.lon, z), x0 = c[0] - w / 2, y0 = c[1] - h / 2;
-  var tiles = '', style = dark ? 'dark_all' : 'light_all', sub = 'abcd';
-  for (var tx = Math.floor(x0 / 256); tx * 256 < x0 + w; tx++) {
-    for (var ty = Math.floor(y0 / 256); ty * 256 < y0 + h; ty++) {
-      tiles += '<img alt="" width="256" height="256" style="left: ' + f1(tx * 256 - x0) + 'px; top: ' + f1(ty * 256 - y0) + 'px" src="https://' + sub.charAt((tx + ty) % 4) + '.basemaps.cartocdn.com/' + style + '/' + z + '/' + tx + '/' + ty + '@2x.png">';
+  // base map: Esri gray canvas, drawn one zoom deeper at half size so it stays sharp on the retina screen.
+  // If an Esri tile ever fails, that tile falls back to OpenStreetMap shown in grey.
+  var tone = dark ? 'Dark' : 'Light', esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_' + tone + '_Gray_';
+  var z2 = z + 1, c2 = worldPx(CONFIG.lat, CONFIG.lon, z2), bx = c2[0] - w, by = c2[1] - h, tiles = '', labels = '';
+  for (var tx = Math.floor(bx / 256); tx * 256 < bx + 2 * w; tx++) {
+    for (var ty = Math.floor(by / 256); ty * 256 < by + 2 * h; ty++) {
+      var osm = 'https://tile.openstreetmap.org/' + z2 + '/' + tx + '/' + ty + '.png';
+      tiles += '<img alt="" width="128" height="128" style="left: ' + f1((tx * 256 - bx) / 2) + 'px; top: ' + f1((ty * 256 - by) / 2) + 'px" src="' + esri + 'Base/MapServer/tile/' + z2 + '/' + ty + '/' + tx + '"' +
+        ' onerror="this.onerror=null; this.className=\'osm\'; this.src=\'' + osm + '\'">';
+    }
+  }
+  // place names sit above the radar so towns stay readable through rain
+  for (var lx = Math.floor(x0 / 256); lx * 256 < x0 + w; lx++) {
+    for (var ly = Math.floor(y0 / 256); ly * 256 < y0 + h; ly++) {
+      labels += '<img alt="" width="256" height="256" style="left: ' + f1(lx * 256 - x0) + 'px; top: ' + f1(ly * 256 - y0) + 'px" src="' + esri + 'Reference/MapServer/tile/' + z + '/' + ly + '/' + lx + '" onerror="this.style.display=\'none\'">';
     }
   }
   // the radar image covers exactly the same box, in web-mercator metres
@@ -651,13 +664,14 @@ function buildMap(dark) {
   var cx = f1(w / 2), cy = f1(h / 2);
   el.innerHTML = '<div class="layer">' + tiles + '</div>' +
     '<div class="layer"><img id="radarImg" alt="Radar" width="' + w + '" height="' + h + '" style="left: 0; top: 0; visibility: hidden"></div>' +
+    '<div class="layer">' + labels + '</div>' +
     '<svg class="layer" width="' + w + '" height="' + h + '" aria-hidden="true">' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + f1(ring) + '" fill="none" style="stroke: var(--ink)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 4"></circle>' +
       '<text x="' + cx + '" y="' + f1(h / 2 - ring - 4) + '" text-anchor="middle" font-family="-apple-system, system-ui, sans-serif" font-size="10" style="fill: var(--gray)">' + CONFIG.radarRingMi + ' mi</text>' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="4.5" style="fill: var(--acc); stroke: var(--win)" stroke-width="2"' + NS + '></circle>' +
     '</svg>' +
     '<span class="tag" id="radarTag"></span><div class="ph cap" id="radarMsg"></div>' +
-    '<span class="credit">© OpenStreetMap · © CARTO</span><span class="rim"></span>';
+    '<span class="credit">Map: Esri · © OpenStreetMap</span><span class="rim"></span>';
   radarLabel();
   fetchRadar();
 }
