@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dialed In">
+<title>Dialed In Station</title>
+<style>
+/* DIALED IN tokens — light */
+:root {
+  --bg: #EEECE7; --panel: #E3E0D9; --line: #CFCBC2; --ink: #1B1B1A; --gray: #5E5B55; --acc: #D44E17;
+  --win: #E3E0D9; --haze: rgba(27,27,26,0.06);
+  --recess: inset 0 2px 5px rgba(0,0,0,0.12), inset 0 0 0 1px rgba(0,0,0,0.05);
+  --well: inset 0 2px 4px rgba(0,0,0,0.13), inset 0 -1px 0 rgba(255,255,255,0.6);
+  color-scheme: light;
+}
+/* dark — switched on by the page at sunset, off at sunrise */
+html.dark {
+  --bg: #161614; --panel: #232220; --line: #34322F; --ink: #ECE9E2; --gray: #9C978E; --acc: #F0692E;
+  --win: #0B0B0A; --haze: rgba(236,233,226,0.07);
+  --recess: inset 0 2px 5px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(0,0,0,0.4);
+  --well: inset 0 2px 4px rgba(0,0,0,0.95), inset 0 -1px 0 rgba(255,255,255,0.11);
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+body {
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#stage { position: absolute; left: 0; top: 0; width: 1024px; height: 768px; -webkit-transform-origin: 0 0; transform-origin: 0 0; }
+#root {
+  width: 1024px; height: 768px; box-sizing: border-box; padding: 26px 28px 20px;
+  display: grid; grid-template-columns: 372px minmax(0, 1fr); grid-template-rows: 30px minmax(0, 1fr);
+  grid-column-gap: 24px; grid-row-gap: 14px; column-gap: 24px; row-gap: 14px;
+}
+
+/* type styles */
+.label { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray); }
+.cap { font-size: 11px; color: var(--gray); }
+.val { font-size: 16px; font-weight: 500; }
+.valL { font-size: 24px; font-weight: 500; }
+.body { font-size: 15px; }
+.gray { color: var(--gray); }
+
+/* header */
+#head { grid-column: 1 / 3; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: -2px; }
+.place { display: flex; align-items: center; color: var(--ink); }
+.place .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); margin-right: 8px; }
+.place .dot.stale { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gray); }
+.place .sub { color: var(--gray); margin-left: 12px; }
+.clock { display: flex; align-items: baseline; }
+.clock .label { margin-right: 14px; }
+
+/* left column */
+#left { display: flex; flex-direction: column; border-right: 1px solid var(--line); padding-right: 24px; min-height: 0; }
+.window { border-radius: 10px; background: var(--win); box-shadow: var(--recess); }
+.hero { padding: 16px 14px 0; }
+.heroTop { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 10px; }
+.temp { font-size: 112px; font-weight: 400; line-height: 0.85; letter-spacing: -0.04em; color: var(--acc); white-space: nowrap; }
+.heroSide { display: flex; flex-direction: column; text-align: right; font-size: 15px; padding-bottom: 4px; padding-left: 12px; min-width: 0; }
+.heroSide span + span { margin-top: 5px; }
+.dewBand { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding: 8px 0 10px; }
+.dewBand .left { display: flex; align-items: baseline; }
+.dewBand .left .label { margin-right: 10px; }
+.dewBand .verdict { font-size: 15px; font-weight: 500; }
+
+.dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-row-gap: 4px; grid-column-gap: 8px; row-gap: 4px; column-gap: 8px; margin-top: 14px; }
+.dial { display: flex; flex-direction: column; align-items: center; }
+.face { position: relative; width: 72px; height: 72px; flex: none; }
+.face svg { display: block; }
+.face .well { position: absolute; top: 1px; left: 1px; right: 1px; bottom: 1px; border-radius: 50%; pointer-events: none; box-shadow: var(--well); }
+.dial .val { margin-top: 5px; white-space: nowrap; }
+.dial .label { margin-top: 2px; white-space: nowrap; }
+
+.storm { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+.storm .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-row-gap: 6px; grid-column-gap: 8px; row-gap: 6px; column-gap: 8px; margin-top: 6px; }
+.scell { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.scell .label { margin-top: 2px; white-space: nowrap; }
+.scell .cap { margin-top: 1px; white-space: nowrap; }
+
+/* right column */
+#right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.sechead { display: flex; justify-content: space-between; }
+.alert { display: flex; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--panel); margin-bottom: 16px; }
+.lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 6px 1px var(--acc); margin: 5px 12px 0 0; flex: none; }
+.alert .t { font-size: 15px; font-weight: 600; }
+.alert .b { font-size: 13px; color: var(--gray); margin-top: 3px; }
+.chart svg { display: block; margin-top: 8px; }
+.axis { display: flex; justify-content: space-between; margin-top: 6px; }
+.sky { display: flex; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 16px; }
+.skyDial { display: flex; flex-direction: column; align-items: center; width: 128px; margin-right: 20px; flex: none; }
+.skyDial .face { width: 128px; height: 128px; }
+.skyDial .val { margin-top: 8px; }
+.skyDial .label, .skyDial .cap { margin-top: 2px; text-align: center; white-space: nowrap; }
+.radar { flex: 1; min-width: 0; position: relative; overflow: hidden; height: 180px; -webkit-transform: translateZ(0); }
+.radar .layer { position: absolute; left: 0; top: 0; }
+.radar .layer img { position: absolute; display: block; }
+.radar #radarImg { opacity: 0.85; }
+.radar .rim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 10px; box-shadow: var(--recess); pointer-events: none; }
+.radar .credit { position: absolute; right: 8px; bottom: 5px; font-size: 9px; color: var(--gray); }
+#skySlot { display: flex; flex: none; }
+.radar .tag { position: absolute; left: 10px; top: 8px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #ECE9E2; background: rgba(11,11,10,0.6); padding: 3px 6px; border-radius: 4px; }
+.radar .ph { position: absolute; left: 0; right: 0; bottom: 26px; text-align: center; padding: 0 20px; }
+.week { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.days { display: flex; margin-top: 8px; }
+.day { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.day .val { margin-top: 6px; }
+.bar { position: relative; width: 4px; height: 44px; background: var(--line); border-radius: 2px; margin: 6px 0; }
+.bar i { position: absolute; left: 0; width: 4px; background: var(--ink); border-radius: 2px; }
+.day .lo { font-size: 15px; color: var(--gray); }
+.day .cap { margin-top: 4px; }
+.foot { margin-top: auto; display: flex; justify-content: space-between; padding-top: 10px; }
+</style>
+</head>
+<body>
+<!-- shared needle shadow (CSS drop-shadow does not work on SVG parts in iOS 12 Safari) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="ns" filterUnits="userSpaceOnUse" x="-20" y="-20" width="200" height="200">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="0.8"></feGaussianBlur>
+    <feOffset dy="1" result="b"></feOffset>
+    <feFlood id="nsFlood" flood-color="#000" flood-opacity="0.3"></feFlood>
+    <feComposite in2="b" operator="in"></feComposite>
+    <feMerge><feMergeNode></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge>
+  </filter>
+</defs></svg>
+<div id="stage"><div id="root">
+  <div id="head"></div>
+  <div id="left"></div>
+  <div id="right"></div>
+</div></div>
+
+<script>
+/* ===== Settings — edit these ===== */
+var CONFIG = {
+  name: 'Seymour, IN',
+  lat: 39.01,
+  lon: -86.02,
+  radarZoom: 9,             // map zoom: 8 = wider area, 9 ≈ 40 miles across, 10 = closer in
+  radarRingMi: 10,          // dashed distance ring around town
+  clock24: true,            // false = 12-hour clock
+  forecastEveryMin: 10,
+  alertsEveryMin: 5,
+  radarEveryMin: 5,
+  reloadEveryHours: 6       // full page reload keeps an old iPad fresh
+};
+
+/* ?theme=dark or ?theme=light pins the theme; otherwise it follows sunrise and sunset */
+var FORCE = (location.search.match(/theme=(dark|light)/) || [])[1] || '';
+
+/* ===== helpers ===== */
+var $ = function (id) { return document.getElementById(id); };
+var RAD = Math.PI / 180;
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function f1(n) { return Number(n).toFixed(1); }
+function f2(n) { return Number(n).toFixed(2); }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function round(n) { return Math.round(n); }
+function num(n) { return n == null || isNaN(n) ? null : n; }
+function comma(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtT(d) {
+  var h = d.getHours(), m = d.getMinutes();
+  if (CONFIG.clock24) return pad(h) + ':' + pad(m);
+  return ((h % 12) || 12) + ':' + pad(m) + (h < 12 ? ' am' : ' pm');
+}
+function fmtH(d) {
+  var h = d.getHours();
+  if (CONFIG.clock24) return pad(h);
+  return ((h % 12) || 12) + (h < 12 ? 'a' : 'p');
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function zone(v, zones) { for (var i = 0; i < zones.length; i++) if (v < zones[i][1]) return zones[i][0]; return zones[zones.length - 1][0]; }
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function load(k) { try { var s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+
+/* ===== sun & moon (after SunCalc, V. Agafonkin, BSD) ===== */
+var SKY = (function () {
+  var dayMs = 864e5, J1970 = 2440588, J2000 = 2451545, e = RAD * 23.4397, J0 = 0.0009;
+  function toDays(d) { return d.valueOf() / dayMs - 0.5 + J1970 - J2000; }
+  function fromJ(j) { return new Date((j + 0.5 - J1970) * dayMs); }
+  function ra(l, b) { return Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l)); }
+  function dec(l, b) { return Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l)); }
+  function sM(d) { return RAD * (357.5291 + 0.98560028 * d); }
+  function eL(M) { return M + RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) + RAD * 102.9372 + Math.PI; }
+  function sunTimes(date, lat, lng) {
+    var lw = RAD * -lng, phi = RAD * lat, d = toDays(date);
+    var n = Math.round(d - J0 - lw / (2 * Math.PI));
+    var ds = J0 + lw / (2 * Math.PI) + n, M = sM(ds), L = eL(M), dc = dec(L, 0);
+    var Jnoon = J2000 + ds + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+    function at(h) {
+      var c = (Math.sin(h * RAD) - Math.sin(phi) * Math.sin(dc)) / (Math.cos(phi) * Math.cos(dc));
+      if (c < -1 || c > 1) return null;
+      var w = Math.acos(c), a = J0 + (w + lw) / (2 * Math.PI) + n;
+      var Jset = J2000 + a + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+      return { rise: fromJ(Jnoon - (Jset - Jnoon)), set: fromJ(Jset) };
+    }
+    var s = at(-0.833), c = at(-6), g = at(6);
+    return { noon: fromJ(Jnoon), rise: s.rise, set: s.set, dawn: c.rise, dusk: c.set, golden: g ? g.set : null };
+  }
+  function moon(date) {
+    var d = toDays(date);
+    var M0 = sM(d), L0 = eL(M0), sDec = dec(L0, 0), sRa = ra(L0, 0);
+    var L = RAD * (218.316 + 13.176396 * d), M = RAD * (134.963 + 13.064993 * d), F = RAD * (93.272 + 13.229350 * d);
+    var l = L + RAD * 6.289 * Math.sin(M), b = RAD * 5.128 * Math.sin(F), dist = 385001 - 20905 * Math.cos(M);
+    var mDec = dec(l, b), mRa = ra(l, b), sd = 149598000;
+    var phi = Math.acos(Math.sin(sDec) * Math.sin(mDec) + Math.cos(sDec) * Math.cos(mDec) * Math.cos(sRa - mRa));
+    var inc = Math.atan2(sd * Math.sin(phi), dist - sd * Math.cos(phi));
+    var ang = Math.atan2(Math.cos(sDec) * Math.sin(sRa - mRa), Math.sin(sDec) * Math.cos(mDec) - Math.cos(sDec) * Math.sin(mDec) * Math.cos(sRa - mRa));
+    return { fraction: (1 + Math.cos(inc)) / 2, phase: 0.5 + 0.5 * inc * (ang < 0 ? -1 : 1) / Math.PI };
+  }
+  return { sunTimes: sunTimes, moon: moon };
+})();
+
+function moonName(p) {
+  if (p < 0.02 || p > 0.98) return 'New moon';
+  if (p < 0.23) return 'Waxing crescent';
+  if (p < 0.27) return 'First quarter';
+  if (p < 0.48) return 'Waxing gibbous';
+  if (p < 0.52) return 'Full moon';
+  if (p < 0.73) return 'Waning gibbous';
+  if (p < 0.77) return 'Last quarter';
+  return 'Waning crescent';
+}
+function nextMoonEvent(now) {
+  // step hour by hour until the phase passes the next quarter
+  var names = { 0.25: '1st quarter', 0.5: 'Full moon', 0.75: 'Last quarter', 1: 'New moon' };
+  var p0 = SKY.moon(now).phase, marks = [0.25, 0.5, 0.75, 1];
+  var target = 1;
+  for (var i = 0; i < marks.length; i++) if (p0 < marks[i] - 0.005) { target = marks[i]; break; }
+  var prev = p0;
+  for (var h = 1; h < 24 * 31; h++) {
+    var t = new Date(now.getTime() + h * 36e5), p = SKY.moon(t).phase;
+    var crossed = target === 1 ? (p < prev) : (prev < target && p >= target);
+    if (crossed) return names[target] + ' ' + DAYS[t.getDay()] + ' ' + t.getDate();
+    prev = p;
+  }
+  return '';
+}
+
+/* ===== weather words ===== */
+function wx(code) {
+  var m = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing fog',
+    51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle',
+    61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain',
+    71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains', 80: 'Showers', 81: 'Showers', 82: 'Heavy showers',
+    85: 'Snow showers', 86: 'Snow showers', 95: 'Thunderstorms', 96: 'Storms, hail', 99: 'Storms, hail' };
+  return m[code] || '—';
+}
+function wetCode(c) { return c >= 51; }
+
+/* ===== dial faces (exact DIALED IN geometry) ===== */
+function P(a, r) { return [36 + r * Math.sin(a * RAD), 36 - r * Math.cos(a * RAD)]; }
+function cl(f) { return Math.max(0.001, Math.min(0.999, f)); }
+var NS = ' filter="url(#ns)"';
+function wrap(svg, aria) { return '<div class="face"><svg width="72" height="72" viewBox="0 0 72 72" role="img" aria-label="' + esc(aria) + '">' + svg + '</svg><span class="well"></span></div>'; }
+var DISC = '<circle cx="36" cy="36" r="35" fill="var(--panel)" style="fill: var(--panel)"></circle>';
+function faceArc(f, aria) {
+  f = cl(f); var a = -120 + 240 * f, p = P(a, 28);
+  var d = 'M11.75 50 A28 28 0 ' + (240 * f > 180 ? 1 : 0) + ' 1 ' + f2(p[0]) + ' ' + f2(p[1]);
+  return wrap(DISC +
+    '<path d="M11.75 50 A28 28 0 1 1 60.25 50" fill="none" style="stroke: var(--line)" stroke-width="3" stroke-linecap="round"></path>' +
+    '<path d="' + d + '" fill="none" style="stroke: var(--ink)" stroke-width="3" stroke-linecap="round"></path>' +
+    '<g transform="rotate(' + f2(a) + ' 36 36)"><line x1="36" y1="36" x2="36" y2="13" style="stroke: var(--acc)" stroke-width="2" stroke-linecap="round"' + NS + '></line></g>' +
+    '<circle cx="36" cy="36" r="3.5" style="fill: var(--ink)"></circle>', aria);
+}
+function faceBaro(f, aria) {
+  var a = -120 + 240 * cl(f);
+  return wrap(DISC +
+    '<g style="stroke: var(--ink)" stroke-width="1.5" stroke-linecap="round">' +
+    '<line x1="13.48" y1="49" x2="9.15" y2="51.5"></line><line x1="10.4" y1="31.5" x2="5.47" y2="30.6"></line>' +
+    '<line x1="19.3" y1="16.1" x2="16.1" y2="12.25"></line><line x1="36" y1="10" x2="36" y2="5"></line>' +
+    '<line x1="52.7" y1="16.1" x2="55.9" y2="12.25"></line><line x1="61.6" y1="31.5" x2="66.5" y2="30.6"></line>' +
+    '<line x1="58.5" y1="49" x2="62.85" y2="51.5"></line></g>' +
+    '<g transform="rotate(' + f2(a) + ' 36 36)"><line x1="36" y1="40" x2="36" y2="12" style="stroke: var(--acc)" stroke-width="2" stroke-linecap="round"' + NS + '></line></g>' +
+    '<circle cx="36" cy="36" r="3.5" style="fill: var(--ink)"></circle>', aria);
+}
+function faceRing(f, aria) {
+  f = cl(f); var a = 360 * f, p = P(a, 27);
+  return wrap(DISC +
+    '<circle cx="36" cy="36" r="27" fill="none" style="stroke: var(--line)" stroke-width="5"></circle>' +
+    '<path d="M36 9 A27 27 0 ' + (a > 180 ? 1 : 0) + ' 1 ' + f2(p[0]) + ' ' + f2(p[1]) + '" fill="none" style="stroke: var(--ink)" stroke-width="5"></path>' +
+    '<circle cx="' + f2(p[0]) + '" cy="' + f2(p[1]) + '" r="4" style="fill: var(--acc)"' + NS + '></circle>', aria);
+}
+function faceColumn(f, aria) {
+  var y = f2(58 - 44 * clamp(f, 0, 1));
+  return wrap(DISC +
+    '<g style="stroke: var(--gray)" stroke-width="1"><line x1="25" y1="14" x2="29" y2="14"></line><line x1="25" y1="25" x2="29" y2="25"></line><line x1="25" y1="36" x2="29" y2="36"></line><line x1="25" y1="47" x2="29" y2="47"></line><line x1="25" y1="58" x2="29" y2="58"></line></g>' +
+    '<line x1="36" y1="14" x2="36" y2="58" style="stroke: var(--line)" stroke-width="5" stroke-linecap="round"></line>' +
+    '<line x1="36" y1="58" x2="36" y2="' + y + '" style="stroke: var(--ink)" stroke-width="5" stroke-linecap="round"></line>' +
+    '<line x1="30" y1="' + y + '" x2="46" y2="' + y + '" style="stroke: var(--acc)" stroke-width="2.5" stroke-linecap="round"' + NS + '></line>', aria);
+}
+function faceCompass(dirFrom, aria) {
+  // the app draws the arrow pointing NE (wind from SW); rotate so it points where the wind is going
+  var rot = ((dirFrom + 180) % 360) - 45;
+  return '<div class="face"><svg width="72" height="72" viewBox="0 0 96 96" role="img" aria-label="' + esc(aria) + '">' +
+    '<circle cx="48" cy="48" r="46" style="fill: var(--panel)"></circle>' +
+    '<g style="fill: var(--gray)" font-family="-apple-system, system-ui, sans-serif" font-size="15" text-anchor="middle"><text x="48" y="20">N</text><text x="84" y="53">E</text><text x="48" y="88">S</text><text x="12" y="53">W</text></g>' +
+    '<g transform="rotate(' + f1(rot) + ' 48 48)"><line x1="30" y1="66" x2="66" y2="30" style="stroke: var(--ink)" stroke-width="2.5" stroke-linecap="round"></line>' +
+    '<path d="M66 30 L55 32 L64 41 Z" style="fill: var(--acc)"' + NS + '></path></g>' +
+    '<circle cx="48" cy="48" r="5" style="fill: var(--ink)"></circle></svg><span class="well"></span></div>';
+}
+
+/* big sky dials: 128 px, drawn on the app's 148 viewBox */
+var R = 58, C0 = 74;
+function pt(deg) { var r = deg * RAD; return [f1(C0 + R * Math.sin(r)), f1(C0 - R * Math.cos(r))]; }
+function arcD(d1, d2) {
+  var sweep = ((d2 - d1) % 360 + 360) % 360, a = pt(d1), b = pt(d2);
+  return 'M' + a[0] + ' ' + a[1] + ' A' + R + ' ' + R + ' 0 ' + (sweep > 180 ? 1 : 0) + ' 1 ' + b[0] + ' ' + b[1];
+}
+function hrs(d) { return d.getHours() + d.getMinutes() / 60; }
+function tDeg(h) { return h * 15 + 180; }
+function bigWrap(svg, aria) { return '<div class="face"><svg width="128" height="128" viewBox="0 0 148 148" role="img" aria-label="' + esc(aria) + '">' + svg + '</svg><span class="well"></span></div>'; }
+function faceSun(now, st) {
+  var s = '<circle cx="74" cy="74" r="73" style="fill: var(--panel)"></circle>' +
+    '<circle cx="74" cy="74" r="58" fill="none" style="stroke: var(--line)" stroke-width="6"></circle>';
+  if (st.dawn) s += '<path d="' + arcD(tDeg(hrs(st.dawn)), tDeg(hrs(st.rise))) + '" fill="none" style="stroke: var(--gray)" stroke-width="6"></path>';
+  if (st.dusk) s += '<path d="' + arcD(tDeg(hrs(st.set)), tDeg(hrs(st.dusk))) + '" fill="none" style="stroke: var(--gray)" stroke-width="6"></path>';
+  s += '<path d="' + arcD(tDeg(hrs(st.rise)), tDeg(hrs(st.set))) + '" fill="none" style="stroke: var(--ink)" stroke-width="6"></path>' +
+    '<g style="fill: var(--gray)" font-family="-apple-system, system-ui, sans-serif" font-size="11" text-anchor="middle">' +
+    '<text x="74" y="36">12</text><text x="110" y="78">18</text><text x="74" y="120">00</text><text x="38" y="78">06</text></g>';
+  var p = pt(tDeg(hrs(now)));
+  s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="11" style="fill: var(--acc); stroke: var(--panel)" stroke-width="3"' + NS + '></circle>';
+  return bigWrap(s, 'Sun dial, 24 hours with noon at the top. Daylight ' + fmtT(st.rise) + ' to ' + fmtT(st.set) + '.');
+}
+function faceMoon(m) {
+  var ph = m.phase, fr = m.fraction, waxing = ph < 0.5;
+  var outerSweep = waxing ? 1 : 0;
+  var rx, termSweep;
+  if (fr < 0.5) { rx = 32 * (1 - 2 * fr); termSweep = waxing ? 0 : 1; }
+  else { rx = 32 * (2 * fr - 1); termSweep = waxing ? 1 : 0; }
+  var lit = 'M74 42 A32 32 0 0 ' + outerSweep + ' 74 106 A' + f1(rx) + ' 32 0 0 ' + termSweep + ' 74 42';
+  var a = pt(ph * 360);
+  var s = '<circle cx="74" cy="74" r="73" style="fill: var(--panel)"></circle>' +
+    '<circle cx="74" cy="74" r="58" fill="none" style="stroke: var(--line)" stroke-width="6"></circle>' +
+    (ph > 0.003 ? '<path d="' + arcD(0, ph * 360) + '" fill="none" style="stroke: var(--ink)" stroke-width="6"></path>' : '') +
+    '<g style="stroke: var(--ink)" stroke-width="1.5" stroke-linecap="round"><line x1="74" y1="6" x2="74" y2="13"></line><line x1="142" y1="74" x2="135" y2="74"></line><line x1="74" y1="142" x2="74" y2="135"></line><line x1="6" y1="74" x2="13" y2="74"></line></g>' +
+    '<circle cx="74" cy="74" r="32" style="fill: var(--line)"></circle>' +
+    (fr > 0.005 ? '<path d="' + lit + '" style="fill: var(--acc)"' + NS + '></path>' : '') +
+    '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="7" style="fill: var(--acc); stroke: var(--panel)" stroke-width="3"' + NS + '></circle>';
+  return bigWrap(s, 'Moon dial: one lunar cycle around the ring, new moon at the top. ' + moonName(ph) + ', ' + round(fr * 100) + ' percent lit.');
+}
+
+/* ===== data ===== */
+var DATA = null, ALERTS = [], STATUS = { live: false, sample: false, updated: null };
+
+function omURL(vars) {
+  return 'https://api.open-meteo.com/v1/forecast?latitude=' + CONFIG.lat + '&longitude=' + CONFIG.lon + vars +
+    '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timeformat=unixtime&timezone=auto';
+}
+function getJSON(url) {
+  return fetch(url, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+}
+function fetchForecast() {
+  var core = omURL('&current=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,precipitation' +
+    '&hourly=temperature_2m,dew_point_2m,precipitation_probability,precipitation,pressure_msl,visibility,uv_index,weather_code' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&past_hours=3&forecast_hours=48&forecast_days=7');
+  var extra = omURL('&hourly=cape,lifted_index,total_column_integrated_water_vapour,freezing_level_height,wet_bulb_temperature_2m,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa,temperature_850hPa,temperature_500hPa,geopotential_height_850hPa,geopotential_height_500hPa&past_hours=1&forecast_hours=2');
+  return Promise.all([getJSON(core), getJSON(extra).catch(function () { return null; })]).then(function (r) {
+    DATA = normalize(r[0], r[1]);
+    STATUS.live = true; STATUS.sample = false; STATUS.updated = Date.now();
+    store('dialedin.data', DATA); store('dialedin.updated', STATUS.updated);
+    render();
+  }).catch(function () {
+    STATUS.live = false;
+    if (!DATA) {
+      var cached = load('dialedin.data');
+      if (cached) { DATA = cached; STATUS.updated = load('dialedin.updated'); }
+      else { DATA = sampleData(); STATUS.sample = true; }
+    }
+    render();
+  });
+}
+function fetchAlerts() {
+  return fetch('https://api.weather.gov/alerts/active?point=' + CONFIG.lat + ',' + CONFIG.lon)
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (j) {
+      ALERTS = (j.features || []).map(function (f) {
+        var p = f.properties || {};
+        return { event: p.event || 'Alert', ends: p.ends || p.expires, area: p.areaDesc || '', severity: p.severity || '' };
+      });
+      render();
+    }).catch(function () {});
+}
+
+function idxNow(times) {
+  var now = Date.now() / 1000, i = 0;
+  for (var k = 0; k < times.length; k++) if (times[k] <= now) i = k;
+  return i;
+}
+function normalize(c, x) {
+  var H = c.hourly, U = c.hourly_units || {}, i = idxNow(H.time);
+  var visM = H.visibility[i], vis = visM == null ? null : (U.visibility === 'ft' ? visM / 5280 : visM / 1609.34);
+  var cur = c.current;
+  var hourly = [];
+  for (var k = i; k < H.time.length && hourly.length <= 24; k++) {
+    hourly.push({ t: H.time[k] * 1000, temp: H.temperature_2m[k], dew: H.dew_point_2m[k], pop: H.precipitation_probability[k], prcp: H.precipitation[k], code: H.weather_code[k] });
+  }
+  var p3 = H.pressure_msl[Math.max(0, i - 3)];
+  var storm = null;
+  if (x && x.hourly) {
+    var X = x.hourly, XU = x.hourly_units || {}, j = idxNow(X.time);
+    var toKt = 0.868976;
+    var s1 = X.wind_speed_10m[j] * toKt, d1 = X.wind_direction_10m[j] * RAD, s5 = X.wind_speed_500hPa[j] * toKt, d5 = X.wind_direction_500hPa[j] * RAD;
+    var du = (-s5 * Math.sin(d5)) - (-s1 * Math.sin(d1)), dv = (-s5 * Math.cos(d5)) - (-s1 * Math.cos(d1));
+    var t85 = (X.temperature_850hPa[j] - 32) / 1.8, t50 = (X.temperature_500hPa[j] - 32) / 1.8;
+    var dz = (X.geopotential_height_500hPa[j] - X.geopotential_height_850hPa[j]) / 1000;
+    var frz = X.freezing_level_height[j];
+    storm = {
+      cape: num(X.cape[j]), li: num(X.lifted_index[j]),
+      pwat: num(X.total_column_integrated_water_vapour[j] / 25.4),
+      shear: num(Math.sqrt(du * du + dv * dv)),
+      frz: num(XU.freezing_level_height === 'ft' ? frz : frz * 3.28084),
+      wetbulb: num(X.wet_bulb_temperature_2m[j]),
+      lapse: num(dz > 0 ? (t85 - t50) / dz : null)
+    };
+  }
+  var D = c.daily, daily = [];
+  for (var d = 0; d < D.time.length && d < 7; d++) daily.push({ t: D.time[d] * 1000, hi: D.temperature_2m_max[d], lo: D.temperature_2m_min[d], pop: D.precipitation_probability_max[d], code: D.weather_code[d] });
+  return {
+    obs: cur.time * 1000,
+    cur: { temp: cur.temperature_2m, feels: cur.apparent_temperature, dew: cur.dew_point_2m, rh: cur.relative_humidity_2m,
+      pres: cur.pressure_msl, pres3: p3, wspd: cur.wind_speed_10m, wdir: cur.wind_direction_10m, gust: cur.wind_gusts_10m,
+      code: cur.weather_code, vis: vis, uv: H.uv_index[i] },
+    hourly: hourly, daily: daily, storm: storm
+  };
+}
+
+/* sample data: the DIALED IN mockup reading, shown only when no live data has ever loaded */
+function sampleData() {
+  var now = new Date(); now.setMinutes(0, 0, 0);
+  var t0 = now.getTime(), hourly = [];
+  var amounts = [0, 0, 0, 0, 0.02, 0.06, 0.14, 0.22, 0.18, 0.09, 0.04, 0.01, 0];
+  for (var h = 0; h <= 24; h++) {
+    var hod = (now.getHours() + h) % 24, di = Math.cos((hod - 15) / 24 * 2 * Math.PI);
+    var s = h <= 10 ? (1 - Math.cos(h / 10 * Math.PI)) / 2 : 1 - (1 - Math.cos((h - 10) / 14 * Math.PI)) / 2;
+    hourly.push({ t: t0 + h * 36e5, temp: 58 + 6 * di + (h < 12 ? -0.35 * h : -4.2 - 0.05 * (h - 12)), dew: h <= 10 ? 52 + 3 * s : 46 + 9 * s,
+      pop: [10, 15, 25, 45, 70, 85, 90, 75, 50, 30, 15, 10][h] || 5, prcp: amounts[h] || 0, code: h >= 4 && h <= 10 ? 63 : 3 });
+  }
+  var daily = [[68, 51, 90, 63], [61, 46, 20, 2], [58, 41, 0, 0], [63, 43, 0, 1], [67, 49, 10, 2], [66, 52, 40, 80], [59, 48, 60, 61]].map(function (d, k) {
+    return { t: t0 + k * 864e5, hi: d[0], lo: d[1], pop: d[2], code: d[3] };
+  });
+  return { obs: Date.now(), cur: { temp: 64, feels: 63, dew: 52, rh: 71, pres: 1012, pres3: 1013.4, wspd: 12, wdir: 225, gust: 21, code: 3, vis: 10, uv: 2 },
+    hourly: hourly, daily: daily, storm: { cape: 420, li: -1, pwat: 1.12, shear: 38, frz: 11200, wetbulb: 57, lapse: 6.4 } };
+}
+
+/* ===== render ===== */
+function setTheme(dark) {
+  var el = document.documentElement;
+  if (dark) el.className = 'dark'; else el.className = '';
+  var fl = $('nsFlood'); if (fl) fl.setAttribute('flood-opacity', dark ? '0.7' : '0.3');
+}
+function rainLine(hourly) {
+  if (!hourly.length) return '';
+  var wetNow = hourly[0].prcp >= 0.01 || wetCode(hourly[0].code);
+  for (var k = 1; k <= 12 && k < hourly.length; k++) {
+    var h = hourly[k], wet = h.pop >= 50 || h.prcp >= 0.02;
+    if (!wetNow && wet) return 'Rain after ' + fmtT(new Date(h.t));
+    if (wetNow && !wet) return 'Drying by ' + fmtT(new Date(h.t));
+  }
+  return wetNow ? 'Wet next 12 h' : 'Dry next 12 h';
+}
+
+function render() {
+  if (!DATA) return;
+  var now = new Date(), c = DATA.cur;
+  var H = DATA.hourly.filter(function (h) { return h.t > now.getTime() - 36e5; });
+  if (H.length < 2) H = DATA.hourly;
+  var st = SKY.sunTimes(now, CONFIG.lat, CONFIG.lon);
+  var dark = FORCE === 'dark' ? true : FORCE === 'light' ? false : (now < st.rise || now >= st.set);
+  setTheme(dark);
+
+  /* header */
+  var stale = !STATUS.live && !STATUS.sample;
+  var status = STATUS.sample ? 'Sample data · waiting for a connection'
+    : STATUS.live ? 'Obs ' + fmtT(new Date(DATA.obs))
+    : 'Offline · showing ' + (STATUS.updated ? fmtT(new Date(STATUS.updated)) : 'last data');
+  $('head').innerHTML =
+    '<div class="place label"><span class="dot' + (stale || STATUS.sample ? ' stale' : '') + '"></span><span style="color: var(--ink)">' + esc(CONFIG.name) + '</span><span class="sub">' + esc(status) + '</span></div>' +
+    '<div class="clock"><span class="label">' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS[now.getMonth()] + '</span><span class="val">' + fmtT(now) + '</span></div>';
+
+  /* hero + dials */
+  var dz = [['Comfortable', 55], ['Sticky', 65], ['Oppressive', 999]];
+  var trend = c.pres - c.pres3, arrow = trend <= -0.7 ? ' ↓' : trend >= 0.7 ? ' ↑' : '';
+  var hi = DATA.daily.length ? DATA.daily[0].hi : null, lo = DATA.daily.length ? DATA.daily[0].lo : null;
+  var pop12 = 0; for (var k = 0; k <= 12 && k < H.length; k++) pop12 = Math.max(pop12, H[k].pop || 0);
+  var fog = c.temp - c.dew, base = Math.max(0, fog / 4.4 * 1000);
+  var S = DATA.storm || {};
+  var dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  var dir = dirs[Math.round(c.wdir / 22.5) % 16];
+  var vis = c.vis == null ? null : Math.min(10, c.vis);
+  var dials = [
+    [faceArc(fog / 30, 'Fog gap ' + round(fog) + ' degrees, ' + zone(fog, [['fog likely', 3], ['fog possible', 6], ['fog unlikely', 999]])), round(fog) + '°', 'Fog gap'],
+    [faceCompass(c.wdir, 'Wind from the ' + dir + ', ' + round(c.wspd) + ' miles per hour, gusting ' + round(c.gust)), round(c.wspd) + (c.gust > c.wspd + 3 ? ' G' + round(c.gust) : ''), 'Wind ' + dir],
+    [faceBaro((c.pres - 980) / 60, 'Pressure ' + round(c.pres) + ' hectopascals'), round(c.pres) + arrow, 'Pressure'],
+    [faceRing(pop12 / 100, 'Chance of rain in the next 12 hours ' + pop12 + ' percent'), pop12 + '%', 'Rain 12 h'],
+    [faceColumn(base / 12000, 'Cloud base about ' + comma(base / 100) + '00 feet'), base >= 12000 ? '12,000+' : comma(Math.round(base / 100) * 100) + ' ft', 'Cloud base'],
+    [faceArc(vis == null ? 0 : vis / 10, 'Visibility ' + (vis == null ? 'unknown' : f1(vis) + ' miles')), vis == null ? '—' : (vis >= 9.95 ? '10' : vis < 1 ? f1(vis) : round(vis)) + ' mi', 'Visibility'],
+    [faceRing(c.rh / 100, 'Humidity ' + c.rh + ' percent'), round(c.rh) + '%', 'Humidity'],
+    [faceArc((c.uv || 0) / 11, 'UV index ' + round(c.uv || 0)), String(round(c.uv || 0)), 'UV'],
+    [faceArc(S.cape == null ? 0 : S.cape / 4000, 'Storm fuel ' + (S.cape == null ? 'unknown' : round(S.cape) + ' joules per kilogram')), S.cape == null ? '—' : comma(S.cape) + ' J/kg', 'Storm fuel']
+  ];
+  var dh = dials.map(function (d) { return '<div class="dial">' + d[0] + '<span class="val">' + d[1] + '</span><span class="label">' + d[2] + '</span></div>'; }).join('');
+
+  function srow(label, v, verdict) { return '<div class="scell"><span class="val">' + v + '</span><span class="label">' + label + '</span><span class="cap">' + (verdict || '&nbsp;') + '</span></div>'; }
+  var dash = '—';
+  var storm =
+    srow('Instability', S.li == null ? dash : (S.li < 0 ? '−' + f1(-S.li).replace('.0', '') : f1(S.li).replace('.0', '')), S.li == null ? '' : zone(S.li, [['Very unstable', -5.5], ['Unstable', -2.5], ['Slightly', 0], ['Stable', 99]])) +
+    srow('Moisture', S.pwat == null ? dash : f2(S.pwat) + '″', S.pwat == null ? '' : zone(S.pwat, [['Dry', 0.75], ['Moist', 1.25], ['Heavy', 1.75], ['Flooding', 99]])) +
+    srow('Organization', S.shear == null ? dash : round(S.shear) + ' kt', S.shear == null ? '' : zone(S.shear, [['Weak', 20], ['Some', 35], ['Organized', 50], ['Supercells', 999]])) +
+    srow('Freezing', S.frz == null ? dash : comma(Math.round(S.frz / 100) * 100) + ' ft', S.frz == null ? '' : zone(S.frz, [['Snow', 1500], ['Mix', 4000], ['Rain, not snow', 1e9]])) +
+    srow('Heat stress', S.wetbulb == null ? dash : round(S.wetbulb) + '°', S.wetbulb == null ? '' : zone(S.wetbulb, [['Low', 75], ['Moderate', 80], ['High', 85], ['Dangerous', 999]])) +
+    srow('Air stability', S.lapse == null ? dash : f1(S.lapse) + ' °C/km', S.lapse == null ? '' : zone(S.lapse, [['Stable', 5.5], ['Typical', 7], ['Steep', 8], ['Very steep', 99]]));
+
+  $('left').innerHTML =
+    '<div class="window hero">' +
+      '<div class="heroTop"><div class="temp">' + round(c.temp) + '°</div>' +
+        '<div class="heroSide"><span style="font-weight: 500">' + wx(c.code) + '</span>' +
+        (hi != null ? '<span class="gray">H ' + round(hi) + '° · L ' + round(lo) + '°</span>' : '') +
+        '<span class="gray">' + rainLine(H) + '</span></div></div>' +
+      '<div class="dewBand"><div class="left"><span class="label">Dew point</span><span class="valL">' + round(c.dew) + '°</span></div>' +
+        '<span class="verdict">' + zone(c.dew, dz) + '<span class="gray" style="font-weight: 400"> · Feels ' + round(c.feels) + '°</span></span></div>' +
+    '</div>' +
+    '<div class="dials">' + dh + '</div>' +
+    '<div class="storm"><div class="label">Storm potential · now</div><div class="grid">' + storm + '</div></div>';
+
+  /* right column */
+  var alertH = '';
+  if (ALERTS.length) {
+    var a = ALERTS[0], ends = a.ends ? new Date(a.ends) : null;
+    alertH = '<div class="alert"><span class="lamp"></span><div style="min-width: 0"><div class="t">' + esc(a.event) + (ALERTS.length > 1 ? '<span class="gray" style="font-weight: 400"> · +' + (ALERTS.length - 1) + ' more</span>' : '') + '</div>' +
+      '<div class="b">' + (ends && !isNaN(ends) ? 'Until ' + DAYS[ends.getDay()] + ' ' + fmtT(ends) + ' · ' : '') + 'National Weather Service</div></div></div>';
+  }
+  var right = $('right');
+  if (!$('chartSlot')) {
+    // built once, so the radar map is never torn down and never flashes
+    right.innerHTML = '<div id="alertSlot"></div><div class="chart" id="chartSlot"></div>' +
+      '<div class="sky"><div id="skySlot"></div><div class="window radar" id="radar"></div></div>' +
+      '<div class="week" id="weekSlot"></div><div class="foot cap" id="footSlot"></div>';
+  }
+  var W = right.clientWidth || 572;
+  var CH = ALERTS.length ? 118 : 170;
+  $('alertSlot').innerHTML = alertH;
+  $('chartSlot').innerHTML = '<div class="sechead label"><span>Next 24 h · temperature, dew point, rain</span><span>°F</span></div>' + chart(H, W, CH);
+  $('skySlot').innerHTML = skyBlock(now, st);
+  $('weekSlot').innerHTML = '<div class="label">7 days</div><div class="days">' + week(DATA.daily) + '</div>';
+  $('footSlot').innerHTML = '<span>Forecast: Open-Meteo · Alerts: NWS · Radar: Iowa Environmental Mesonet</span><span>' + (STATUS.updated ? 'Updated ' + fmtT(new Date(STATUS.updated)) : '') + '</span>';
+  buildMap(dark);
+}
+
+function skyBlock(now, st) {
+  var m = SKY.moon(now);
+  var light = now >= st.rise && now < st.set;
+  var mins = Math.round(((light ? st.set : (now < st.rise ? st.rise : SKY.sunTimes(new Date(now.getTime() + 864e5), CONFIG.lat, CONFIG.lon).rise)) - now) / 6e4);
+  var hm = Math.floor(mins / 60) + ' h ' + pad(mins % 60);
+  return '<div class="skyDial">' + faceSun(now, st) +
+      '<span class="val">' + (light ? hm + ' left' : 'Sunrise in ' + hm) + '</span>' +
+      '<span class="label">' + (light ? 'Daylight' : 'Night') + '</span>' +
+      '<span class="cap">↑ ' + fmtT(st.rise) + '  ↓ ' + fmtT(st.set) + '</span></div>' +
+    '<div class="skyDial">' + faceMoon(m) +
+      '<span class="val">' + round(m.fraction * 100) + '% lit</span>' +
+      '<span class="label">' + moonName(m.phase) + '</span>' +
+      '<span class="cap">' + nextMoonEvent(now) + '</span></div>';
+}
+
+function chart(H, W, CH) {
+  if (H.length < 2) return '';
+  var n = H.length - 1, rainH = 46, top = 8, plotB = CH - rainH - 6;
+  var lo = 1e9, hi = -1e9;
+  H.forEach(function (h) { lo = Math.min(lo, h.temp, h.dew); hi = Math.max(hi, h.temp, h.dew); });
+  lo = Math.floor((lo - 2) / 10) * 10; hi = Math.ceil((hi + 2) / 10) * 10;
+  var X = function (k) { return 1 + k / n * (W - 2); };
+  var Y = function (v) { return top + (hi - v) / (hi - lo) * (plotB - top); };
+  var g = '', lbl = '';
+  for (var v = hi; v >= lo; v -= 10) { var y = Y(v); g += '<line x1="0" y1="' + f1(y) + '" x2="' + W + '" y2="' + f1(y) + '"></line>'; if (v > lo) lbl += '<text x="4" y="' + f1(y + 14) + '">' + v + '°</text>'; }
+  g += '<line x1="0" y1="' + (CH - 1.5) + '" x2="' + W + '" y2="' + (CH - 1.5) + '"></line>';
+  lbl += '<text x="4" y="' + (CH - rainH + 8) + '">Rain</text>';
+  var pts = function (key) { return H.map(function (h, k) { return f1(X(k)) + ',' + f1(Y(h[key])); }).join(' '); };
+  // rain: hourly amounts, smoothed, scaled so 0.25 in/h fills the band
+  var mx = 0.25, rd = 'M1 ' + (CH - 2);
+  for (var s = 0; s <= n * 10; s++) {
+    var hr = s / 10, i = Math.floor(hr), f = hr - i;
+    var a = H[Math.min(n, i)].prcp || 0, b = H[Math.min(n, i + 1)].prcp || 0, e = (1 - Math.cos(f * Math.PI)) / 2;
+    var amt = Math.min(1, (a + (b - a) * e) / mx);
+    rd += ' L' + f1(X(hr)) + ' ' + f1(CH - 2 - amt * rainH);
+  }
+  rd += ' L' + (W - 1) + ' ' + (CH - 2) + ' Z';
+  var last = H[n];
+  var tl = Y(last.temp), dl = Y(last.dew), sep = tl < dl ? [tl - 8, dl + 16] : [tl + 16, dl - 8];
+  var axis = '';
+  for (var k = 0; k <= n; k += 3) axis += '<span>' + (k === 0 ? 'Now' : fmtH(new Date(H[k].t))) + '</span>';
+  return '<svg width="' + W + '" height="' + CH + '" viewBox="0 0 ' + W + ' ' + CH + '" role="img" aria-label="Next 24 hours of temperature, dew point and rain">' +
+    '<defs><linearGradient id="rainG" gradientUnits="userSpaceOnUse" x1="0" y1="' + (CH - 2) + '" x2="0" y2="' + (CH - 2 - rainH) + '">' +
+    '<stop offset="0" style="stop-color: var(--ink)"></stop><stop offset="0.15" style="stop-color: var(--ink)"></stop><stop offset="0.65" style="stop-color: var(--acc)"></stop><stop offset="1" style="stop-color: var(--acc)"></stop></linearGradient></defs>' +
+    '<g style="stroke: var(--line)" stroke-width="1">' + g + '</g>' +
+    '<g style="fill: var(--gray)" font-family="-apple-system, system-ui, sans-serif" font-size="11">' + lbl + '</g>' +
+    '<polyline points="' + pts('dew') + '" fill="none" style="stroke: var(--gray)" stroke-width="1.5" stroke-dasharray="5 4"></polyline>' +
+    '<polyline points="' + pts('temp') + '" fill="none" style="stroke: var(--ink)" stroke-width="2.5" stroke-linejoin="round"></polyline>' +
+    '<path d="' + rd + '" fill="url(#rainG)"></path>' +
+    '<line x1="1" y1="0" x2="1" y2="' + CH + '" style="stroke: var(--acc)" stroke-width="2"></line>' +
+    '<g style="fill: var(--gray)" font-family="-apple-system, system-ui, sans-serif" font-size="11" text-anchor="end"><text x="' + (W - 4) + '" y="' + f1(sep[0]) + '">Temp</text><text x="' + (W - 4) + '" y="' + f1(sep[1]) + '">Dew pt</text></g>' +
+    '</svg><div class="axis cap">' + axis + '</div>';
+}
+
+function week(D) {
+  if (!D.length) return '';
+  var lo = 1e9, hi = -1e9;
+  D.forEach(function (d) { lo = Math.min(lo, d.lo); hi = Math.max(hi, d.hi); });
+  var span = Math.max(1, hi - lo);
+  return D.map(function (d, k) {
+    var t = new Date(d.t), top = (hi - d.hi) / span * 44, h = Math.max(4, (d.hi - d.lo) / span * 44);
+    return '<div class="day"><span class="label"' + (k === 0 ? ' style="color: var(--ink)"' : '') + '>' + (k === 0 ? 'Today' : DAYS[t.getDay()]) + '</span>' +
+      '<span class="val">' + round(d.hi) + '°</span>' +
+      '<span class="bar"><i style="top: ' + f1(top) + 'px; height: ' + f1(h) + 'px"></i></span>' +
+      '<span class="lo">' + round(d.lo) + '°</span>' +
+      '<span class="cap">' + (d.pop == null ? '' : d.pop + '%') + '</span></div>';
+  }).join('');
+}
+
+/* radar: a quiet street map centred on town, with the latest NEXRAD composite laid over it.
+   Map tiles: CARTO (OpenStreetMap). Radar: Iowa Environmental Mesonet, updated every 5 minutes. */
+var MAP = null, radarStamp = 0, radarOK = null;
+function worldPx(lat, lon, z) {
+  var n = 256 * Math.pow(2, z), s = Math.sin(lat * RAD);
+  return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
+}
+function buildMap(dark) {
+  var el = $('radar'); if (!el) return;
+  var w = el.clientWidth, h = el.clientHeight, z = CONFIG.radarZoom;
+  var key = [dark, w, h, z].join('|');
+  if (MAP && MAP.key === key) return;
+  var c = worldPx(CONFIG.lat, CONFIG.lon, z), x0 = c[0] - w / 2, y0 = c[1] - h / 2;
+  var tiles = '', style = dark ? 'dark_all' : 'light_all', sub = 'abcd';
+  for (var tx = Math.floor(x0 / 256); tx * 256 < x0 + w; tx++) {
+    for (var ty = Math.floor(y0 / 256); ty * 256 < y0 + h; ty++) {
+      tiles += '<img alt="" width="256" height="256" style="left: ' + f1(tx * 256 - x0) + 'px; top: ' + f1(ty * 256 - y0) + 'px" src="https://' + sub.charAt((tx + ty) % 4) + '.basemaps.cartocdn.com/' + style + '/' + z + '/' + tx + '/' + ty + '@2x.png">';
+    }
+  }
+  // the radar image covers exactly the same box, in web-mercator metres
+  var n = 256 * Math.pow(2, z), Rm = 6378137 * Math.PI;
+  var bbox = [x0 / n * 2 * Rm - Rm, Rm - (y0 + h) / n * 2 * Rm, (x0 + w) / n * 2 * Rm - Rm, Rm - y0 / n * 2 * Rm].map(function (v) { return v.toFixed(0); }).join(',');
+  var mPerPx = 156543.034 * Math.cos(CONFIG.lat * RAD) / Math.pow(2, z), ring = CONFIG.radarRingMi * 1609.34 / mPerPx;
+  MAP = { key: key, url: 'https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=nexrad-n0q-900913&STYLES=&SRS=EPSG:3857&BBOX=' + bbox + '&WIDTH=' + (w * 2) + '&HEIGHT=' + (h * 2) + '&FORMAT=image/png&TRANSPARENT=true', w: w, h: h };
+  var cx = f1(w / 2), cy = f1(h / 2);
+  el.innerHTML = '<div class="layer">' + tiles + '</div>' +
+    '<div class="layer"><img id="radarImg" alt="Radar" width="' + w + '" height="' + h + '" style="left: 0; top: 0; visibility: hidden"></div>' +
+    '<svg class="layer" width="' + w + '" height="' + h + '" aria-hidden="true">' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + f1(ring) + '" fill="none" style="stroke: var(--ink)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 4"></circle>' +
+      '<text x="' + cx + '" y="' + f1(h / 2 - ring - 4) + '" text-anchor="middle" font-family="-apple-system, system-ui, sans-serif" font-size="10" style="fill: var(--gray)">' + CONFIG.radarRingMi + ' mi</text>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="4.5" style="fill: var(--acc); stroke: var(--win)" stroke-width="2"' + NS + '></circle>' +
+    '</svg>' +
+    '<span class="tag" id="radarTag"></span><div class="ph cap" id="radarMsg"></div>' +
+    '<span class="credit">© OpenStreetMap · © CARTO</span><span class="rim"></span>';
+  radarLabel();
+  fetchRadar();
+}
+function radarLabel() {
+  var tag = $('radarTag'), msg = $('radarMsg'); if (!tag) return;
+  tag.innerHTML = 'Radar' + (radarStamp ? ' · ' + fmtT(new Date(radarStamp)) : '');
+  msg.innerHTML = radarOK === false ? 'Radar unavailable right now · retrying every ' + CONFIG.radarEveryMin + ' min' : '';
+}
+function fetchRadar() {
+  if (!MAP) return;
+  var src = MAP.url + '&t=' + Math.floor(Date.now() / 6e4), key = MAP.key;
+  var img = new Image();
+  img.onload = function () {
+    radarOK = true; radarStamp = Date.now();
+    if (!MAP || MAP.key !== key) return;
+    MAP.src = src;
+    var r = $('radarImg'); if (r) { r.src = src; r.style.visibility = 'visible'; }
+    radarLabel();
+  };
+  img.onerror = function () { radarOK = false; radarLabel(); };
+  img.src = src;
+}
+
+/* fit the 1024×768 layout to whatever screen it is on */
+function fit() {
+  var w = window.innerWidth, h = window.innerHeight, s = Math.min(w / 1024, h / 768);
+  var st = $('stage');
+  st.style.webkitTransform = st.style.transform = 'scale(' + s + ')';
+  st.style.left = Math.max(0, (w - 1024 * s) / 2) + 'px';
+  st.style.top = Math.max(0, (h - 768 * s) / 2) + 'px';
+}
+
+/* ===== start ===== */
+fit();
+window.addEventListener('resize', function () { fit(); render(); });
+window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+var cached = load('dialedin.data');
+if (cached) { DATA = cached; STATUS.updated = load('dialedin.updated'); }
+render();
+fetchForecast(); fetchAlerts();  // the radar loads once its map is built
+setInterval(fetchForecast, CONFIG.forecastEveryMin * 6e4);
+setInterval(fetchAlerts, CONFIG.alertsEveryMin * 6e4);
+setInterval(fetchRadar, CONFIG.radarEveryMin * 6e4);
+setInterval(render, 30e3);
+setTimeout(function () { location.reload(); }, CONFIG.reloadEveryHours * 36e5);
+</script>
+</body>
+</html>
