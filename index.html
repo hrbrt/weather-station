@@ -136,7 +136,7 @@ html.dark .radar .base img.osm { -webkit-filter: grayscale(1) invert(1) brightne
 .radar .rim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 10px; box-shadow: var(--recess); pointer-events: none; }
 .radar .credit { position: absolute; right: 8px; bottom: 5px; font-size: 9px; color: var(--gray); }
 #skySlot { display: flex; flex: none; }
-.radar .tag { position: absolute; left: 12px; top: 10px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray); text-shadow: 0 0 3px var(--win), 0 0 3px var(--win); }
+.radar .tag { position: absolute; left: 10px; top: 8px; padding: 3px 7px; border-radius: 6px; background: var(--win); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray); }
 .radar .ph { position: absolute; left: 0; right: 0; bottom: 26px; text-align: center; padding: 0 20px; }
 .week { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .days { display: flex; margin-top: 8px; }
@@ -725,7 +725,7 @@ function buildMap(dark) {
     '<div class="layer">' + labels + '</div>' +
     '<svg class="layer" width="' + w + '" height="' + h + '" aria-hidden="true">' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + f1(ring) + '" fill="none" style="stroke: var(--ink)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 4"></circle>' +
-      '<text x="' + f1(w / 2 + ring * 0.71 + 5) + '" y="' + f1(h / 2 - ring * 0.71 - 3) + '" font-family="-apple-system, system-ui, sans-serif" font-size="10" style="fill: var(--gray)">' + CONFIG.radarRingMi + ' mi</text>' +
+      '<text x="' + f1(w / 2 + ring * 0.71 + 5) + '" y="' + f1(h / 2 - ring * 0.71 - 3) + '" font-family="-apple-system, system-ui, sans-serif" font-size="10" font-weight="600" stroke-width="3" stroke-linejoin="round" paint-order="stroke" style="fill: var(--ink); stroke: var(--win)">' + CONFIG.radarRingMi + ' mi</text>' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="4.5" style="fill: var(--acc); stroke: var(--win)" stroke-width="2"' + NS + '></circle>' +
     '</svg>' +
     '<span class="tag" id="radarTag"></span><div class="ph cap" id="radarMsg"></div>' +
