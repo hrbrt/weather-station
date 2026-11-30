@@ -169,6 +169,10 @@ html.dark .radar .base img.osm { -webkit-filter: grayscale(1) invert(1) brightne
 <script>
 /* ===== Settings — edit these ===== */
 var CONFIG = {
+  // Where the station is. On first launch the page asks the device for its location
+  // (rounded to about a kilometre) and remembers it; these are only the fallback.
+  // A link can also set it: ?place=Columbus,%20IN&lat=39.20&lon=-85.92
+  // Add ?locate to the link to look the location up again.
   name: 'Seymour, IN',
   lat: 39.01,
   lon: -86.02,
@@ -396,12 +400,12 @@ function fetchForecast() {
   return Promise.all([getJSON(core), getJSON(extra).catch(function () { return null; })]).then(function (r) {
     DATA = normalize(r[0], r[1]);
     STATUS.live = true; STATUS.sample = false; STATUS.updated = Date.now();
-    store('dialedin.data', DATA); store('dialedin.updated', STATUS.updated);
+    store('dialedin.data', DATA); store('dialedin.updated', STATUS.updated); store('dialedin.dataLoc', locKey());
     render();
   }).catch(function () {
     STATUS.live = false;
     if (!DATA) {
-      var cached = load('dialedin.data');
+      var cached = loadCache();
       if (cached) { DATA = cached; STATUS.updated = load('dialedin.updated'); }
       else { DATA = sampleData(); STATUS.sample = true; }
     }
@@ -693,7 +697,7 @@ function worldPx(lat, lon, z) {
 function buildMap(dark) {
   var el = $('radar'); if (!el) return;
   var w = el.clientWidth, h = el.clientHeight, z = CONFIG.radarZoom;
-  var key = [dark, w, h, z].join('|');
+  var key = [dark, w, h, z, CONFIG.lat, CONFIG.lon].join('|');
   if (MAP && MAP.key === key) return;
   if (LOOP) { clearTimeout(LOOP.timer); LOOP = null; }
   var c = worldPx(CONFIG.lat, CONFIG.lon, z), x0 = c[0] - w / 2, y0 = c[1] - h / 2;
@@ -1001,19 +1005,68 @@ function fit() {
   st.style.top = Math.max(0, (h - 768 * s) / 2) + 'px';
 }
 
+/* ===== location: link → remembered → ask the device → fallback ===== */
+function locKey() { return CONFIG.lat + ',' + CONFIG.lon; }
+function loadCache() { return load('dialedin.dataLoc') === locKey() ? load('dialedin.data') : null; }
+function r2(n) { return Math.round(n * 100) / 100; }
+function param(name) {
+  var m = location.search.match(new RegExp('[?&]' + name + '(=([^&]*))?(&|$)'));
+  return m ? decodeURIComponent((m[2] || '').replace(/\+/g, ' ')) : null;
+}
+function nwsName(lat, lon) {
+  // the National Weather Service names the nearest town for any US point
+  return fetch('https://api.weather.gov/points/' + lat + ',' + lon)
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (j) { var p = j.properties.relativeLocation.properties; return p.city + ', ' + p.state; });
+}
+function resolveLocation() {
+  var lat = parseFloat(param('lat')), lon = parseFloat(param('lon'));
+  if (!isNaN(lat) && !isNaN(lon)) {
+    CONFIG.lat = r2(lat); CONFIG.lon = r2(lon);
+    var named = param('place');
+    if (named) { CONFIG.name = named; return Promise.resolve(); }
+    return nwsName(CONFIG.lat, CONFIG.lon).then(function (n) { CONFIG.name = n; }, function () { CONFIG.name = CONFIG.lat + ', ' + CONFIG.lon; });
+  }
+  var saved = load('dialedin.loc');
+  if (saved && param('locate') === null) { CONFIG.lat = saved.lat; CONFIG.lon = saved.lon; CONFIG.name = saved.name; return Promise.resolve(); }
+  if (!navigator.geolocation) return Promise.resolve();
+  return new Promise(function (resolve) {
+    var settled = false;
+    function done() { if (!settled) { settled = true; resolve(); } }
+    // don't sit on a blank screen while the permission prompt waits for an answer
+    var wait = setTimeout(done, 20000);
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var la = r2(pos.coords.latitude), lo = r2(pos.coords.longitude);
+      nwsName(la, lo).then(function (n) { return n; }, function () { return la + ', ' + lo; }).then(function (n) {
+        store('dialedin.loc', { lat: la, lon: lo, name: n });
+        if (settled) { location.reload(); return; }   // answered late: start over in the right place
+        clearTimeout(wait);
+        CONFIG.lat = la; CONFIG.lon = lo; CONFIG.name = n;
+        done();
+      });
+    }, function (err) {
+      // "Don't Allow" is remembered, so the prompt never comes back; ?locate asks again
+      if (err && err.code === 1) store('dialedin.loc', { lat: CONFIG.lat, lon: CONFIG.lon, name: CONFIG.name });
+      clearTimeout(wait); done();
+    }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 864e5 });
+  });
+}
+
 /* ===== start ===== */
 fit();
 window.addEventListener('resize', function () { fit(); render(); });
 window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
-var cached = load('dialedin.data');
-if (cached) { DATA = cached; STATUS.updated = load('dialedin.updated'); }
-render();
-fetchForecast(); fetchAlerts();  // the radar loads once its map is built
-setInterval(fetchForecast, CONFIG.forecastEveryMin * 6e4);
-setInterval(fetchAlerts, CONFIG.alertsEveryMin * 6e4);
-setInterval(fetchRadar, CONFIG.radarEveryMin * 6e4);
-setInterval(render, 30e3);
-setTimeout(function () { location.reload(); }, CONFIG.reloadEveryHours * 36e5);
+resolveLocation().then(function () {
+  var cached = loadCache();
+  if (cached) { DATA = cached; STATUS.updated = load('dialedin.updated'); }
+  render();
+  fetchForecast(); fetchAlerts();  // the radar loads once its map is built
+  setInterval(fetchForecast, CONFIG.forecastEveryMin * 6e4);
+  setInterval(fetchAlerts, CONFIG.alertsEveryMin * 6e4);
+  setInterval(fetchRadar, CONFIG.radarEveryMin * 6e4);
+  setInterval(render, 30e3);
+  setTimeout(function () { location.reload(); }, CONFIG.reloadEveryHours * 36e5);
+});
 </script>
 </body>
 </html>
