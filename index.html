@@ -531,7 +531,11 @@ function render() {
   var H = DATA.hourly.filter(function (h) { return h.t > now.getTime() - 36e5; });
   if (H.length < 2) H = DATA.hourly;
   var st = SKY.sunTimes(now, CONFIG.lat, CONFIG.lon);
-  var dark = FORCE === 'dark' ? true : FORCE === 'light' ? false : (now < st.rise || now >= st.set);
+  // dark after sunset, and also whenever the device itself is in dark mode (Mac, newer iPads);
+  // light only in daytime on a device set to light. Old iOS can't say, so it simply follows the sun.
+  var sysDark = false;
+  try { sysDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) {}
+  var dark = FORCE === 'dark' ? true : FORCE === 'light' ? false : (sysDark || now < st.rise || now >= st.set);
   setTheme(dark);
 
   /* header */
@@ -1055,6 +1059,10 @@ function resolveLocation() {
 /* ===== start ===== */
 fit();
 window.addEventListener('resize', function () { fit(); render(); });
+try {  // switch the moment the device's appearance changes
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  if (mq.addEventListener) mq.addEventListener('change', function () { render(); }); else if (mq.addListener) mq.addListener(function () { render(); });
+} catch (e) {}
 window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
 resolveLocation().then(function () {
   var cached = loadCache();
