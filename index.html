@@ -700,7 +700,7 @@ function week(D) {
   return D.map(function (d, k) {
     var t = new Date(d.t), BH = ALERTS.length ? 24 : 40, top = (hi - d.hi) / span * BH, h = Math.max(4, (d.hi - d.lo) / span * BH);
     return '<div class="day"><span class="label"' + (k === 0 ? ' style="color: var(--ink)"' : '') + '>' + (k === 0 ? 'Today' : DAYS[t.getDay()]) + '</span>' +
-      dayIcon(d.code) +
+      dayIcon(d.pop >= 50 && (d.code == null || d.code < 51) ? (d.hi <= 34 ? 71 : 61) : d.code) +  // the icon follows the rain chance too, as in the widgets
       '<span class="val">' + round(d.hi) + '°</span>' +
       '<span class="bar" style="height: ' + BH + 'px"><i style="top: ' + f1(top) + 'px; height: ' + f1(h) + 'px"></i></span>' +
       '<span class="lo">' + round(d.lo) + '°</span>' +
