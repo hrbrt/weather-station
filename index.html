@@ -265,7 +265,7 @@ function moonName(p) {
 }
 function nextMoonEvent(now) {
   // step hour by hour until the phase passes the next quarter
-  var names = { 0.25: '1st quarter', 0.5: 'Full moon', 0.75: 'Last quarter', 1: 'New moon' };
+  var names = { 0.25: 'First quarter', 0.5: 'Full moon', 0.75: 'Last quarter', 1: 'New moon' };
   var p0 = SKY.moon(now).phase, marks = [0.25, 0.5, 0.75, 1];
   var target = 1;
   for (var i = 0; i < marks.length; i++) if (p0 < marks[i] - 0.005) { target = marks[i]; break; }
@@ -549,7 +549,7 @@ function render() {
 
   /* hero + dials */
   var dz = [['Comfortable', 55], ['Sticky', 65], ['Oppressive', 999]];
-  var trend = c.pres - c.pres3, arrow = trend <= -0.7 ? ' ↓' : trend >= 0.7 ? ' ↑' : '';
+  var trend = c.pres - c.pres3, arrow = trend <= -0.7 ? ' ↓' : trend >= 0.7 ? ' ↑' : ' →';
   var hi = DATA.daily.length ? DATA.daily[0].hi : null, lo = DATA.daily.length ? DATA.daily[0].lo : null;
   var pop12 = 0; for (var k = 0; k <= 12 && k < H.length; k++) pop12 = Math.max(pop12, H[k].pop || 0);
   var fog = c.temp - c.dew, base = Math.max(0, fog / 4.4 * 1000);
@@ -559,7 +559,7 @@ function render() {
   var vis = c.vis == null ? null : Math.min(10, c.vis);
   var dials = [
     [faceArc(fog / 30, 'Fog gap ' + round(fog) + ' degrees, ' + zone(fog, [['fog likely', 3], ['fog possible', 6], ['fog unlikely', 999]])), round(fog) + '°', 'Fog gap'],
-    [faceCompass(c.wdir, 'Wind from the ' + dir + ', ' + round(c.wspd) + ' miles per hour, gusting ' + round(c.gust)), round(c.wspd) + (c.gust > c.wspd + 3 ? ' G' + round(c.gust) : ''), 'Wind ' + dir],
+    [faceCompass(c.wdir, 'Wind from the ' + dir + ', ' + round(c.wspd) + ' miles per hour, gusting ' + round(c.gust)), round(c.wspd) + ' mph', dir + (c.gust > c.wspd ? ' · gust ' + round(c.gust) : '')],
     [faceBaro((c.pres - 980) / 60, 'Pressure ' + round(c.pres) + ' hectopascals'), round(c.pres) + arrow, 'Pressure'],
     [faceRing(pop12 / 100, 'Chance of rain in the next 12 hours ' + pop12 + ' percent'), pop12 + '%', 'Rain 12 h'],
     c.cloud != null && c.cloud < 10
@@ -650,8 +650,8 @@ function chart(H, W, CH) {
   g += '<line x1="0" y1="' + (CH - 1.5) + '" x2="' + W + '" y2="' + (CH - 1.5) + '"></line>';
   lbl += dry ? '<text x="8" y="' + (CH - 5) + '">No rain next 24 h</text>' : '<text x="8" y="' + (CH - rainH + 8) + '">Rain</text>';
   var pts = function (key) { return H.map(function (h, k) { return f1(X(k)) + ',' + f1(Y(h[key])); }).join(' '); };
-  // rain: hourly amounts, smoothed, scaled so 0.25 in/h fills the band
-  var mx = 0.25, rd = 'M1 ' + (CH - 2);
+  // rain: hourly amounts, smoothed, scaled so 0.50 in/h fills the band; orange only above 0.30 in/h (heavy), as in the widgets
+  var mx = 0.5, rd = 'M1 ' + (CH - 2);
   for (var s = 0; s <= n * 10; s++) {
     var hr = s / 10, i = Math.floor(hr), f = hr - i;
     var a = H[Math.min(n, i)].prcp || 0, b = H[Math.min(n, i + 1)].prcp || 0, e = (1 - Math.cos(f * Math.PI)) / 2;
@@ -665,7 +665,7 @@ function chart(H, W, CH) {
   for (var k = 0; k <= n; k += 3) axis += '<span>' + (k === 0 ? 'Now' : fmtH(new Date(H[k].t))) + '</span>';
   return '<svg width="' + W + '" height="' + CH + '" viewBox="0 0 ' + W + ' ' + CH + '" role="img" aria-label="Next 24 hours of temperature, dew point and rain">' +
     '<defs><linearGradient id="rainG" gradientUnits="userSpaceOnUse" x1="0" y1="' + (CH - 2) + '" x2="0" y2="' + (CH - 2 - rainH) + '">' +
-    '<stop offset="0" style="stop-color: var(--ink)"></stop><stop offset="0.15" style="stop-color: var(--ink)"></stop><stop offset="0.65" style="stop-color: var(--acc)"></stop><stop offset="1" style="stop-color: var(--acc)"></stop></linearGradient></defs>' +
+    '<stop offset="0" style="stop-color: var(--ink)"></stop><stop offset="0.6" style="stop-color: var(--ink)"></stop><stop offset="0.6" style="stop-color: var(--acc)"></stop><stop offset="1" style="stop-color: var(--acc)"></stop></linearGradient></defs>' +
     '<g style="stroke: var(--line)" stroke-width="1">' + g + '</g>' +
     '<polyline points="' + pts('dew') + '" fill="none" style="stroke: var(--gray)" stroke-width="1.5" stroke-dasharray="5 4"></polyline>' +
     '<polyline points="' + pts('temp') + '" fill="none" style="stroke: var(--ink)" stroke-width="2.5" stroke-linejoin="round"></polyline>' +
