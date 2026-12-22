@@ -145,6 +145,7 @@ html.dark .radar .base img.osm { -webkit-filter: grayscale(1) invert(1) brightne
 .day .wxi { margin-top: 6px; display: block; }
 .bar { position: relative; width: 4px; height: 68px; background: var(--line); border-radius: 2px; margin: 6px 0; }
 .bar i { position: absolute; left: 0; width: 4px; background: var(--ink); border-radius: 2px; }
+.bar .now { position: absolute; left: -3px; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--bg); }
 .day .lo { font-size: 15px; color: var(--gray); }
 .day .cap { margin-top: 4px; }
 .foot { margin-top: auto; display: flex; justify-content: space-between; padding-top: 10px; }
@@ -702,7 +703,9 @@ function week(D) {
     return '<div class="day"><span class="label"' + (k === 0 ? ' style="color: var(--ink)"' : '') + '>' + (k === 0 ? 'Today' : DAYS[t.getDay()]) + '</span>' +
       dayIcon(d.pop >= 50 && (d.code == null || d.code < 51) ? (d.hi <= 34 ? 71 : 61) : d.code) +  // the icon follows the rain chance too, as in the widgets
       '<span class="val">' + round(d.hi) + '°</span>' +
-      '<span class="bar" style="height: ' + BH + 'px"><i style="top: ' + f1(top) + 'px; height: ' + f1(h) + 'px"></i></span>' +
+      '<span class="bar" style="height: ' + BH + 'px"><i style="top: ' + f1(top) + 'px; height: ' + f1(h) + 'px"></i>' +
+        // today: an orange dot at the temperature now, ringed in the ground colour, as in the widgets and the app
+        (k === 0 && DATA.cur.temp != null ? '<b class="now" style="top: ' + f1((hi - clamp(DATA.cur.temp, d.lo, d.hi)) / span * BH) + 'px"></b>' : '') + '</span>' +
       '<span class="lo">' + round(d.lo) + '°</span>' +
       '<span class="cap"' + (d.pop >= 50 ? ' style="color: var(--ink)"' : '') + '>' + (d.pop == null ? '' : d.pop + '%') + '</span>' +
       '<span class="cap" style="color: var(--ink)">' + (d.amt >= 0.01 ? f2(d.amt) + '″' : '&nbsp;') + '</span></div>';
