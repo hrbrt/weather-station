@@ -575,6 +575,9 @@ function render() {
     [faceArc(S.cape == null ? 0 : S.cape / 4000, 'Storm fuel ' + (S.cape == null ? 'unknown' : round(S.cape) + ' joules per kilogram')), S.cape == null ? '—' : comma(S.cape) + ' J/kg', 'Storm fuel']
   ];
   var dkeys = ['fog', 'wind', 'pres', 'pop', 'base', 'vis', 'rain', 'uv', 'cape'];
+  // shown in order of importance: rain chance, rain amount, wind, pressure, UV, visibility, cloud base, fog gap, then storm fuel to lead into Storm potential. Same order as the app's default panel.
+  var ORDER = [3, 6, 1, 2, 7, 5, 4, 0, 8];
+  dials = ORDER.map(function (n) { return dials[n]; }); dkeys = ORDER.map(function (n) { return dkeys[n]; });
   var dh = dials.map(function (d, n) { return '<div class="dial" data-k="' + dkeys[n] + '">' + d[0] + '<span class="val">' + d[1] + '</span><span class="label">' + d[2] + '</span></div>'; }).join('');
 
   function srow(label, v, verdict, k) { return '<div class="scell" data-k="' + k + '"><span class="val">' + v + '</span><span class="label">' + label + '</span><span class="cap">' + (verdict || '&nbsp;') + '</span></div>'; }
