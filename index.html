@@ -141,7 +141,8 @@ html.dark .radar .base img.osm { -webkit-filter: grayscale(1) invert(1) brightne
 .week { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .days { display: flex; margin-top: 8px; }
 .day { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.day .val { margin-top: 6px; }
+.day .val { margin-top: 4px; }
+.day .wxi { margin-top: 6px; display: block; }
 .bar { position: relative; width: 4px; height: 68px; background: var(--line); border-radius: 2px; margin: 6px 0; }
 .bar i { position: absolute; left: 0; width: 4px; background: var(--ink); border-radius: 2px; }
 .day .lo { font-size: 15px; color: var(--gray); }
@@ -194,6 +195,7 @@ var RAD = Math.PI / 180;
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function f1(n) { return Number(n).toFixed(1); }
 function f2(n) { return Number(n).toFixed(2); }
+var HG = 0.0295300;  // hPa to inches of mercury: pressure reads in inHg everywhere, like the widgets
 function pad(n) { return (n < 10 ? '0' : '') + n; }
 function round(n) { return Math.round(n); }
 function num(n) { return n == null || isNaN(n) ? null : n; }
@@ -395,7 +397,7 @@ function getJSON(url) {
 function fetchForecast() {
   var core = omURL('&current=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,precipitation,cloud_cover' +
     '&hourly=temperature_2m,dew_point_2m,precipitation_probability,precipitation,pressure_msl,visibility,uv_index,weather_code,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover' +
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&past_hours=24&forecast_hours=48&forecast_days=7');
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum&past_hours=24&forecast_hours=48&forecast_days=7');
   var extra = omURL('&hourly=cape,lifted_index,total_column_integrated_water_vapour,freezing_level_height,wet_bulb_temperature_2m,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa,temperature_850hPa,temperature_500hPa,geopotential_height_850hPa,geopotential_height_500hPa&past_hours=24&forecast_hours=25');
   return Promise.all([getJSON(core), getJSON(extra).catch(function () { return null; })]).then(function (r) {
     DATA = normalize(r[0], r[1]);
@@ -437,7 +439,7 @@ function normalize(c, x) {
   for (var k = i; k < H.time.length && hourly.length <= 24; k++) {
     hourly.push({ t: H.time[k] * 1000, temp: H.temperature_2m[k], dew: H.dew_point_2m[k], pop: H.precipitation_probability[k], prcp: H.precipitation[k], code: H.weather_code[k] });
   }
-  var p3 = H.pressure_msl[Math.max(0, i - 3)];
+  var p3 = H.pressure_msl[Math.max(0, i - 3)] * HG;
   var storm = null, stormAt = null, xIdx = {};
   if (x && x.hourly) {
     var X = x.hourly, XU = x.hourly_units || {}, toKt = 0.868976;
@@ -465,7 +467,7 @@ function normalize(c, x) {
     storm = stormAt(idxNow(X.time));
   }
   // 24 h back and 24 h ahead of every reading, for the detail sheets
-  var keys = ['fog', 'wind', 'pres', 'pop', 'base', 'vis', 'rh', 'uv', 'cape', 'li', 'pwat', 'shear', 'frz', 'wetbulb', 'lapse'];
+  var keys = ['fog', 'wind', 'pres', 'pop', 'base', 'vis', 'rain', 'uv', 'cape', 'li', 'pwat', 'shear', 'frz', 'wetbulb', 'lapse'];
   var series = { t: [], now: 0, v: {} };
   keys.forEach(function (k) { series.v[k] = []; });
   for (var q = Math.max(0, i - 24); q <= Math.min(H.time.length - 1, i + 24); q++) {
@@ -473,18 +475,18 @@ function normalize(c, x) {
     series.t.push(H.time[q] * 1000);
     var gap = H.temperature_2m[q] - H.dew_point_2m[q], vm = H.visibility[q];
     var st = stormAt ? stormAt(xIdx[H.time[q]]) : {};
-    var row = { fog: Math.max(0, gap), wind: H.wind_speed_10m ? H.wind_speed_10m[q] : null, pres: H.pressure_msl[q], pop: H.precipitation_probability[q],
+    var row = { fog: Math.max(0, gap), wind: H.wind_speed_10m ? H.wind_speed_10m[q] : null, pres: H.pressure_msl[q] * HG, pop: H.precipitation_probability[q],
       base: H.cloud_cover && H.cloud_cover[q] != null && H.cloud_cover[q] < 10 ? null : Math.max(0, gap / 4.4 * 1000),
       vis: vm == null ? null : Math.min(10, U.visibility === 'ft' ? vm / 5280 : vm / 1609.34),
-      rh: H.relative_humidity_2m ? H.relative_humidity_2m[q] : null, uv: H.uv_index[q] };
+      rain: H.precipitation ? H.precipitation[q] : null, uv: H.uv_index[q] };
     keys.forEach(function (k) { var v = k in row ? row[k] : st[k]; series.v[k].push(v == null || isNaN(v) ? null : v); });
   }
   var D = c.daily, daily = [];
-  for (var d = 0; d < D.time.length && d < 7; d++) daily.push({ t: D.time[d] * 1000, hi: D.temperature_2m_max[d], lo: D.temperature_2m_min[d], pop: D.precipitation_probability_max[d], code: D.weather_code[d] });
+  for (var d = 0; d < D.time.length && d < 7; d++) daily.push({ t: D.time[d] * 1000, hi: D.temperature_2m_max[d], lo: D.temperature_2m_min[d], pop: D.precipitation_probability_max[d], code: D.weather_code[d], amt: D.precipitation_sum ? D.precipitation_sum[d] : null });
   return {
     obs: cur.time * 1000,
     cur: { temp: cur.temperature_2m, feels: cur.apparent_temperature, dew: cur.dew_point_2m, rh: cur.relative_humidity_2m,
-      pres: cur.pressure_msl, pres3: p3, wspd: cur.wind_speed_10m, wdir: cur.wind_direction_10m, gust: cur.wind_gusts_10m,
+      pres: cur.pressure_msl * HG, pres3: p3, wspd: cur.wind_speed_10m, wdir: cur.wind_direction_10m, gust: cur.wind_gusts_10m,
       code: cur.weather_code, cloud: cur.cloud_cover, vis: vis, uv: H.uv_index[i] },
     hourly: hourly, daily: daily, storm: storm, series: series
   };
@@ -501,10 +503,10 @@ function sampleData() {
     hourly.push({ t: t0 + h * 36e5, temp: 58 + 6 * di + (h < 12 ? -0.35 * h : -4.2 - 0.05 * (h - 12)), dew: h <= 10 ? 52 + 3 * s : 46 + 9 * s,
       pop: [10, 15, 25, 45, 70, 85, 90, 75, 50, 30, 15, 10][h] || 5, prcp: amounts[h] || 0, code: h >= 4 && h <= 10 ? 63 : 3 });
   }
-  var daily = [[68, 51, 90, 63], [61, 46, 20, 2], [58, 41, 0, 0], [63, 43, 0, 1], [67, 49, 10, 2], [66, 52, 40, 80], [59, 48, 60, 61]].map(function (d, k) {
-    return { t: t0 + k * 864e5, hi: d[0], lo: d[1], pop: d[2], code: d[3] };
+  var daily = [[68, 51, 90, 63, 0.71], [61, 46, 20, 2, 0], [58, 41, 0, 0, 0], [63, 43, 0, 1, 0], [67, 49, 10, 2, 0], [66, 52, 40, 80, 0.12], [59, 48, 60, 61, 0.34]].map(function (d, k) {
+    return { t: t0 + k * 864e5, hi: d[0], lo: d[1], pop: d[2], code: d[3], amt: d[4] };
   });
-  return { obs: Date.now(), cur: { temp: 64, feels: 63, dew: 52, rh: 71, pres: 1012, pres3: 1013.4, wspd: 12, wdir: 225, gust: 21, code: 3, vis: 10, uv: 2 },
+  return { obs: Date.now(), cur: { temp: 64, feels: 63, dew: 52, rh: 71, pres: 29.88, pres3: 29.93, wspd: 12, wdir: 225, gust: 21, code: 3, vis: 10, uv: 2 },
     hourly: hourly, daily: daily, storm: { cape: 420, li: -1, pwat: 1.12, shear: 38, frz: 11200, wetbulb: 57, lapse: 6.4 } };
 }
 
@@ -549,9 +551,10 @@ function render() {
 
   /* hero + dials */
   var dz = [['Comfortable', 55], ['Sticky', 65], ['Oppressive', 999]];
-  var trend = c.pres - c.pres3, arrow = trend <= -0.7 ? ' ↓' : trend >= 0.7 ? ' ↑' : ' →';
+  var trend = c.pres - c.pres3, arrow = trend <= -0.02 ? ' ↓' : trend >= 0.02 ? ' ↑' : ' →';
   var hi = DATA.daily.length ? DATA.daily[0].hi : null, lo = DATA.daily.length ? DATA.daily[0].lo : null;
   var pop12 = 0; for (var k = 0; k <= 12 && k < H.length; k++) pop12 = Math.max(pop12, H[k].pop || 0);
+  var amt24 = 0; for (var k2 = 1; k2 <= 24 && k2 < H.length; k2++) amt24 += H[k2].prcp || 0;
   var fog = c.temp - c.dew, base = Math.max(0, fog / 4.4 * 1000);
   var S = DATA.storm || {};
   var dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
@@ -560,17 +563,17 @@ function render() {
   var dials = [
     [faceArc(fog / 30, 'Fog gap ' + round(fog) + ' degrees, ' + zone(fog, [['fog likely', 3], ['fog possible', 6], ['fog unlikely', 999]])), round(fog) + '°', 'Fog gap'],
     [faceCompass(c.wdir, 'Wind from the ' + dir + ', ' + round(c.wspd) + ' miles per hour, gusting ' + round(c.gust)), round(c.wspd) + ' mph', dir + (c.gust > c.wspd ? ' · gust ' + round(c.gust) : '')],
-    [faceBaro((c.pres - 980) / 60, 'Pressure ' + round(c.pres) + ' hectopascals'), round(c.pres) + arrow, 'Pressure'],
+    [faceBaro((c.pres - 28.94) / 1.77, 'Pressure ' + f2(c.pres) + ' inches of mercury'), f2(c.pres) + arrow, 'Press. inHg'],
     [faceRing(pop12 / 100, 'Chance of rain in the next 12 hours ' + pop12 + ' percent'), pop12 + '%', 'Rain 12 h'],
     c.cloud != null && c.cloud < 10
       ? [faceColumn(1, 'No cloud overhead'), 'Clear', 'Cloud base']
       : [faceColumn(base / 12000, 'Cloud base about ' + comma(Math.round(base / 100) * 100) + ' feet'), base >= 12000 ? '12,000+' : comma(Math.round(base / 100) * 100) + ' ft', 'Cloud base'],
     [faceArc(vis == null ? 0 : vis / 10, 'Visibility ' + (vis == null ? 'unknown' : f1(vis) + ' miles')), vis == null ? '—' : (vis >= 9.95 ? '10' : vis < 1 ? f1(vis) : round(vis)) + ' mi', 'Visibility'],
-    [faceRing(c.rh / 100, 'Humidity ' + c.rh + ' percent'), round(c.rh) + '%', 'Humidity'],
+    [faceColumn(Math.min(1, amt24 / 1), 'Rain in the next 24 hours ' + f2(amt24) + ' inches'), amt24 < 0.01 ? 'None' : f2(amt24) + '″', 'Rain 24 h'],
     [faceArc((c.uv || 0) / 11, 'UV index ' + round(c.uv || 0)), String(round(c.uv || 0)), 'UV'],
     [faceArc(S.cape == null ? 0 : S.cape / 4000, 'Storm fuel ' + (S.cape == null ? 'unknown' : round(S.cape) + ' joules per kilogram')), S.cape == null ? '—' : comma(S.cape) + ' J/kg', 'Storm fuel']
   ];
-  var dkeys = ['fog', 'wind', 'pres', 'pop', 'base', 'vis', 'rh', 'uv', 'cape'];
+  var dkeys = ['fog', 'wind', 'pres', 'pop', 'base', 'vis', 'rain', 'uv', 'cape'];
   var dh = dials.map(function (d, n) { return '<div class="dial" data-k="' + dkeys[n] + '">' + d[0] + '<span class="val">' + d[1] + '</span><span class="label">' + d[2] + '</span></div>'; }).join('');
 
   function srow(label, v, verdict, k) { return '<div class="scell" data-k="' + k + '"><span class="val">' + v + '</span><span class="label">' + label + '</span><span class="cap">' + (verdict || '&nbsp;') + '</span></div>'; }
@@ -676,18 +679,33 @@ function chart(H, W, CH) {
     '</svg><div class="axis cap">' + axis + '</div>';
 }
 
+/* 7-day condition icons: the widgets' set (sun, cloud-sun, cloud, fog, rain, snow, storm), drawn as gray line icons */
+function dayIcon(code) {
+  var c = code == null ? 3 : code, cloud = '<path d="M7 17.5h10.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1A4 4 0 0 0 7 17.5Z"></path>', g = '';
+  var sun = function (cx, cy, r, ray) { var s = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '"></circle>'; for (var a = 0; a < 360; a += 45) { var t = a * RAD; s += '<line x1="' + f1(cx + (r + 2) * Math.cos(t)) + '" y1="' + f1(cy + (r + 2) * Math.sin(t)) + '" x2="' + f1(cx + (r + 2 + ray) * Math.cos(t)) + '" y2="' + f1(cy + (r + 2 + ray) * Math.sin(t)) + '"></line>'; } return s; };
+  if (c <= 1) g = sun(12, 12, 4, 2.5);
+  else if (c === 2) g = '<path d="M9.5 6.6a3.4 3.4 0 0 1 5.6 2.6"></path><line x1="9" y1="2.5" x2="9" y2="3.8"></line><line x1="3.6" y1="8" x2="4.9" y2="8"></line><line x1="5.2" y1="4.2" x2="6.1" y2="5.1"></line><line x1="12.8" y1="4.2" x2="11.9" y2="5.1"></line>' + '<path d="M8 20h9.5a3.3 3.3 0 0 0 .3-6.6 4.6 4.6 0 0 0-8.8-.9A3.8 3.8 0 0 0 8 20Z"></path>';
+  else if (c === 3) g = cloud;
+  else if (c === 45 || c === 48) g = '<line x1="4" y1="8" x2="20" y2="8"></line><line x1="6" y1="12" x2="18" y2="12"></line><line x1="4" y1="16" x2="20" y2="16"></line>';
+  else if ((c >= 71 && c <= 77) || c === 85 || c === 86) g = cloud.replace('17.5', '14').replace('A4 4 0 0 0 7 17.5Z', 'A4 4 0 0 0 7 14Z').replace('h10.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1', 'h10.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1') + '<circle cx="8" cy="18" r="0.6"></circle><circle cx="12" cy="20" r="0.6"></circle><circle cx="16" cy="18" r="0.6"></circle>';
+  else if (c >= 95) g = '<path d="M7 15h10.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1A4 4 0 0 0 7 15Z"></path><path d="M12.5 15 10.5 18.5h3L11.5 22"></path>';
+  else g = '<path d="M7 15h10.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1A4 4 0 0 0 7 15Z"></path><line x1="8.5" y1="18" x2="7.5" y2="21"></line><line x1="12.5" y1="18" x2="11.5" y2="21"></line><line x1="16.5" y1="18" x2="15.5" y2="21"></line>';
+  return '<svg class="wxi" width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke: var(--gray)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="' + esc(wx(c)) + '">' + g + '</svg>';
+}
 function week(D) {
   if (!D.length) return '';
   var lo = 1e9, hi = -1e9;
   D.forEach(function (d) { lo = Math.min(lo, d.lo); hi = Math.max(hi, d.hi); });
   var span = Math.max(1, hi - lo);
   return D.map(function (d, k) {
-    var t = new Date(d.t), BH = ALERTS.length ? 44 : 68, top = (hi - d.hi) / span * BH, h = Math.max(4, (d.hi - d.lo) / span * BH);
+    var t = new Date(d.t), BH = ALERTS.length ? 24 : 40, top = (hi - d.hi) / span * BH, h = Math.max(4, (d.hi - d.lo) / span * BH);
     return '<div class="day"><span class="label"' + (k === 0 ? ' style="color: var(--ink)"' : '') + '>' + (k === 0 ? 'Today' : DAYS[t.getDay()]) + '</span>' +
+      dayIcon(d.code) +
       '<span class="val">' + round(d.hi) + '°</span>' +
       '<span class="bar" style="height: ' + BH + 'px"><i style="top: ' + f1(top) + 'px; height: ' + f1(h) + 'px"></i></span>' +
       '<span class="lo">' + round(d.lo) + '°</span>' +
-      '<span class="cap">' + (d.pop == null ? '' : d.pop + '%') + '</span></div>';
+      '<span class="cap"' + (d.pop >= 50 ? ' style="color: var(--ink)"' : '') + '>' + (d.pop == null ? '' : d.pop + '%') + '</span>' +
+      '<span class="cap" style="color: var(--ink)">' + (d.amt >= 0.01 ? f2(d.amt) + '″' : '&nbsp;') + '</span></div>';
   }).join('');
 }
 
@@ -794,8 +812,8 @@ var METRICS = {
   wind: { label: 'Wind', unit: 'mph', y: [0, 30], zones: [['Light', 0, 10], ['Breezy', 10, 20], ['Windy', 20, 30], ['Very windy', 30, 50]], th: [[20, 'Windy']],
     f: function (v) { return round(v) + ' mph'; }, face: function () { return faceCompass(DATA.cur.wdir, 'Wind direction'); },
     meaning: 'Wind speed is the steady average; gusts are short bursts on top. The arrow points where the air is going, so a southwest wind blows toward the northeast. When it swings to the northwest, the front has passed and drier air follows.', foot: 'Wind at 10 m' },
-  pres: { label: 'Pressure', unit: 'hPa', y: [1004, 1020], zones: [['Stormy', 980, 1000], ['Unsettled', 1000, 1010], ['Fair', 1010, 1020], ['Settled', 1020, 1040]], th: [[1010, 'Unsettled below']],
-    f: function (v) { return round(v) + ' hPa'; }, face: function (v) { return faceBaro((v - 980) / 60, 'Pressure'); },
+  pres: { label: 'Pressure', unit: 'inHg', y: [29.65, 30.12], zones: [['Stormy', 28.94, 29.53], ['Unsettled', 29.53, 29.83], ['Fair', 29.83, 30.12], ['Settled', 30.12, 30.71]], th: [[29.83, 'Unsettled below']],
+    f: function (v) { return f2(v) + ' inHg'; }, face: function (v) { return faceBaro((v - 28.94) / 1.77, 'Pressure'); },
     meaning: 'Air pressure is the weight of the air above you. Falling pressure usually means clouds and rain are coming; rising pressure means clearing.', foot: 'Sea-level pressure' },
   pop: { label: 'Rain chance', unit: '%', y: [0, 100], zones: [['Slight', 0, 30], ['Chance', 30, 60], ['Likely', 60, 80], ['Expected', 80, 100]], th: [[60, 'Likely']],
     f: function (v) { return round(v) + '%'; }, face: function (v) { return faceRing(v / 100, 'Rain chance'); },
@@ -806,9 +824,10 @@ var METRICS = {
   vis: { label: 'Visibility', unit: 'mi', y: [0, 10], zones: [['Poor', 0, 1], ['Reduced', 1, 3], ['Fair', 3, 5], ['Good', 5, 10]], th: [[1, 'Poor'], [3, 'Reduced']],
     f: function (v) { return (v >= 9.95 ? '10' : v < 1 ? f1(v) : round(v)) + ' mi'; }, face: function (v) { return faceArc(v / 10, 'Visibility'); },
     meaning: 'How far you can see clearly. Fog, heavy rain and smoke bring it down.', foot: 'Model visibility' },
-  rh: { label: 'Humidity', unit: '%', y: [0, 100], zones: [['Dry', 0, 30], ['Comfortable', 30, 60], ['Humid', 60, 100]], th: [[30, 'Dry below'], [60, 'Humid']],
-    f: function (v) { return round(v) + '%'; }, face: function (v) { return faceRing(v / 100, 'Humidity'); },
-    meaning: 'How close the air is to holding all the moisture it can, at its current temperature. For how muggy it feels, dew point is the better guide.', foot: 'Relative humidity at 2 m' },
+  // the reading is the total for the next 24 h; the chart shows each hour's amount, with the widgets' heavy-rain line at 0.30 in/h
+  rain: { label: 'Rain next 24 h', unit: 'in', y: [0, 0.3], zones: [['Dry', 0, 0.01], ['Light', 0.01, 0.25], ['Soaking', 0.25, 1], ['Heavy', 1, 3]], th: [[0.3, 'Heavy rain (per hour)']],
+    f: function (v) { return f2(v) + '″'; }, face: function (v) { return faceColumn(Math.min(1, v / 1), 'Rain in the next 24 hours'); },
+    meaning: 'How much rain is expected to fall in the next 24 hours, measured as depth in a gauge. The chart shows each hour: anything past the dashed line is a heavy downpour.', foot: 'Total precipitation, inches' },
   uv: { label: 'UV', unit: 'index', y: [0, 8], zones: [['Low', 0, 3], ['Moderate', 3, 6], ['High', 6, 8], ['Very high', 8, 12]], th: [[3, 'Moderate'], [6, 'High']],
     f: function (v) { return String(round(v)); }, face: function (v) { return faceArc(v / 11, 'UV index'); },
     meaning: "The strength of the sun's burning ultraviolet light. From 3 up, use sun protection; from 8, extra protection.", foot: 'UV index' },
@@ -839,7 +858,7 @@ function detailValue(k) {
   var c = DATA.cur, S = DATA.storm || {}, s = DATA.series, v = s ? s.v[k][s.now] : null;
   if (k === 'wind') return c.wspd;
   if (k === 'pres') return c.pres;
-  if (k === 'rh') return c.rh;
+  if (k === 'rain') { var tot = 0; for (var r = 1; r <= 24 && r < DATA.hourly.length; r++) tot += DATA.hourly[r].prcp || 0; return tot; }
   if (k === 'fog') return c.temp - c.dew;
   if (k === 'base') return c.cloud != null && c.cloud < 10 ? null : Math.max(0, (c.temp - c.dew) / 4.4 * 1000);
   if (k === 'vis') return c.vis == null ? null : Math.min(10, c.vis);
