@@ -258,30 +258,35 @@ var SKY = (function () {
   return { sunTimes: sunTimes, moon: moon };
 })();
 
-function moonName(p) {
-  if (p < 0.02 || p > 0.98) return 'New moon';
-  if (p < 0.23) return 'Waxing crescent';
-  if (p < 0.27) return 'First quarter';
-  if (p < 0.48) return 'Waxing gibbous';
-  if (p < 0.52) return 'Full moon';
-  if (p < 0.73) return 'Waning gibbous';
-  if (p < 0.77) return 'Last quarter';
-  return 'Waning crescent';
+/* Exact times of the 4 main phases (Meeus), the same function as the Dialed In Moon widget: k counts lunar months from 2000, in quarters */
+function moonPhaseAt(k) {
+  var T = k / 1236.85, E = 1 - 0.002516 * T, r = Math.PI / 180, q = Math.round((k % 1 + 1) % 1 * 4);
+  var M = (2.5534 + 29.1053567 * k) * r, A = (201.5643 + 385.81693528 * k + 0.0107582 * T * T) * r, F = (160.7108 + 390.67050284 * k - 0.0016118 * T * T) * r, O = (124.7746 - 1.56375588 * k) * r, s = Math.sin, c = Math.cos;
+  var fix = q % 2 === 0
+    ? (q ? -0.40614 : -0.4072) * s(A) + (q ? 0.17302 : 0.17241) * E * s(M) + (q ? 0.01614 : 0.01608) * s(2 * A) + (q ? 0.01043 : 0.01039) * s(2 * F) + (q ? 0.00734 : 0.00739) * E * s(A - M) - (q ? 0.00515 : 0.00514) * E * s(A + M) + (q ? 0.00209 : 0.00208) * E * E * s(2 * M)
+      - 0.00111 * s(A - 2 * F) - 0.00057 * s(A + 2 * F) + 0.00056 * E * s(2 * A + M) - 0.00042 * s(3 * A) + 0.00042 * E * s(M + 2 * F) + 0.00038 * E * s(M - 2 * F) - 0.00024 * E * s(2 * A - M) - 0.00017 * s(O)
+    : -0.62801 * s(A) + 0.17172 * E * s(M) - 0.01183 * E * s(A + M) + 0.00862 * s(2 * A) + 0.00804 * s(2 * F) + 0.00454 * E * s(A - M) + 0.00204 * E * E * s(2 * M) - 0.0018 * s(A - 2 * F) - 0.0007 * s(A + 2 * F) - 0.0004 * s(3 * A)
+      - 0.00034 * E * s(2 * A - M) + 0.00032 * E * s(M + 2 * F) + 0.00032 * E * s(M - 2 * F) - 0.00028 * E * E * s(A + 2 * M) + 0.00027 * E * s(2 * A + M) - 0.00017 * s(O)
+      + (q === 1 ? 1 : -1) * (0.00306 - 0.00038 * E * c(M) + 0.00026 * c(A));
+  return (2451550.09766 + 29.530588861 * k + 0.00015437 * T * T + fix - 2440587.5) * 864e5 - 70000;
+}
+var MOON_NAMES = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+function quarterOf(k) { return Math.round(((k % 1 + 1) % 1) * 4) % 4; }
+function nextQuarter(now) {
+  var t = now.getTime(), k = Math.floor((t / 864e5 - 10962.76) / 29.530588861 * 4) / 4 - 0.5;
+  while (moonPhaseAt(k) <= t) k += 0.25;
+  return k;
+}
+/* A main phase gives its name to the whole day it falls on; the days between are crescent or gibbous */
+function moonName(now) {
+  var k = nextQuarter(now), today = now.toDateString();
+  if (new Date(moonPhaseAt(k)).toDateString() === today) return MOON_NAMES[quarterOf(k) * 2];
+  if (new Date(moonPhaseAt(k - 0.25)).toDateString() === today) return MOON_NAMES[quarterOf(k - 0.25) * 2];
+  return MOON_NAMES[quarterOf(k - 0.25) * 2 + 1];
 }
 function nextMoonEvent(now) {
-  // step hour by hour until the phase passes the next quarter
-  var names = { 0.25: 'First quarter', 0.5: 'Full moon', 0.75: 'Last quarter', 1: 'New moon' };
-  var p0 = SKY.moon(now).phase, marks = [0.25, 0.5, 0.75, 1];
-  var target = 1;
-  for (var i = 0; i < marks.length; i++) if (p0 < marks[i] - 0.005) { target = marks[i]; break; }
-  var prev = p0;
-  for (var h = 1; h < 24 * 31; h++) {
-    var t = new Date(now.getTime() + h * 36e5), p = SKY.moon(t).phase;
-    var crossed = target === 1 ? (p < prev) : (prev < target && p >= target);
-    if (crossed) return names[target] + ' ' + DAYS[t.getDay()] + ' ' + t.getDate();
-    prev = p;
-  }
-  return '';
+  var k = nextQuarter(now), t = new Date(moonPhaseAt(k));
+  return MOON_NAMES[quarterOf(k) * 2] + ' ' + DAYS[t.getDay()] + ' ' + t.getDate();
 }
 
 /* ===== weather words ===== */
@@ -384,7 +389,7 @@ function faceMoon(m) {
     '<circle cx="74" cy="74" r="32" style="fill: var(--line)"></circle>' +
     (fr > 0.005 ? '<path d="' + lit + '" style="fill: var(--moon)"' + NS + '></path>' : '') +
     '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="7" style="fill: var(--acc); stroke: var(--panel)" stroke-width="3"' + NS + '></circle>';
-  return bigWrap(s, 'Moon dial: one lunar cycle around the ring, new moon at the top. ' + moonName(ph) + ', ' + round(fr * 100) + ' percent lit.');
+  return bigWrap(s, 'Moon dial: one lunar cycle around the ring, new moon at the top. ' + moonName(m.now) + ', ' + round(fr * 100) + ' percent lit.');
 }
 
 /* ===== data ===== */
@@ -639,7 +644,7 @@ function render() {
 }
 
 function skyBlock(now, st) {
-  var m = SKY.moon(now);
+  var m = SKY.moon(now); m.now = now;
   var light = now >= st.rise && now < st.set;
   var mins = Math.round(((light ? st.set : (now < st.rise ? st.rise : SKY.sunTimes(new Date(now.getTime() + 864e5), CONFIG.lat, CONFIG.lon).rise)) - now) / 6e4);
   var hm = Math.floor(mins / 60) + ' h ' + pad(mins % 60);
@@ -649,7 +654,7 @@ function skyBlock(now, st) {
       '<span class="cap">↑ ' + fmtT(st.rise) + '  ↓ ' + fmtT(st.set) + '</span></div>' +
     '<div class="skyDial">' + faceMoon(m) +
       '<span class="val">' + round(m.fraction * 100) + '% lit</span>' +
-      '<span class="label">' + moonName(m.phase) + '</span>' +
+      '<span class="label">' + moonName(now) + '</span>' +
       '<span class="cap">' + nextMoonEvent(now) + '</span></div>';
 }
 
