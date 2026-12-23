@@ -65,7 +65,9 @@ body {
 .heroTop { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 10px; }
 .temp { margin-left: -0.05em; font-size: 112px; font-weight: 400; line-height: 0.85; letter-spacing: -0.04em; color: var(--acc); white-space: nowrap; }
 .heroSide { display: flex; flex-direction: column; text-align: right; font-size: 15px; padding-bottom: 4px; padding-left: 12px; min-width: 0; }
-.heroSide span + span { margin-top: 5px; }
+.heroSide > span + span { margin-top: 5px; }
+.heroAlert { display: flex; align-items: flex-start; justify-content: flex-end; font-weight: 600; }
+.heroAlert .lamp { margin: 6px 8px 0 0; }
 .dewBand { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding: 8px 0 10px; }
 .dewBand .left { display: flex; align-items: baseline; }
 .dewBand .left .label { margin-right: 10px; }
@@ -398,7 +400,7 @@ function getJSON(url) {
 function fetchForecast() {
   var core = omURL('&current=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,precipitation,cloud_cover' +
     '&hourly=temperature_2m,dew_point_2m,precipitation_probability,precipitation,pressure_msl,visibility,uv_index,weather_code,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover' +
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum&past_hours=24&forecast_hours=48&forecast_days=7');
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum&past_hours=24&forecast_hours=48&forecast_days=8');
   var extra = omURL('&hourly=cape,lifted_index,total_column_integrated_water_vapour,freezing_level_height,wet_bulb_temperature_2m,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa,temperature_850hPa,temperature_500hPa,geopotential_height_850hPa,geopotential_height_500hPa&past_hours=24&forecast_hours=25');
   return Promise.all([getJSON(core), getJSON(extra).catch(function () { return null; })]).then(function (r) {
     DATA = normalize(r[0], r[1]);
@@ -483,7 +485,7 @@ function normalize(c, x) {
     keys.forEach(function (k) { var v = k in row ? row[k] : st[k]; series.v[k].push(v == null || isNaN(v) ? null : v); });
   }
   var D = c.daily, daily = [];
-  for (var d = 0; d < D.time.length && d < 7; d++) daily.push({ t: D.time[d] * 1000, hi: D.temperature_2m_max[d], lo: D.temperature_2m_min[d], pop: D.precipitation_probability_max[d], code: D.weather_code[d], amt: D.precipitation_sum ? D.precipitation_sum[d] : null });
+  for (var d = 0; d < D.time.length && d < 8; d++) daily.push({ t: D.time[d] * 1000, hi: D.temperature_2m_max[d], lo: D.temperature_2m_min[d], pop: D.precipitation_probability_max[d], code: D.weather_code[d], amt: D.precipitation_sum ? D.precipitation_sum[d] : null });
   return {
     obs: cur.time * 1000,
     cur: { temp: cur.temperature_2m, feels: cur.apparent_temperature, dew: cur.dew_point_2m, rh: cur.relative_humidity_2m,
@@ -504,7 +506,7 @@ function sampleData() {
     hourly.push({ t: t0 + h * 36e5, temp: 58 + 6 * di + (h < 12 ? -0.35 * h : -4.2 - 0.05 * (h - 12)), dew: h <= 10 ? 52 + 3 * s : 46 + 9 * s,
       pop: [10, 15, 25, 45, 70, 85, 90, 75, 50, 30, 15, 10][h] || 5, prcp: amounts[h] || 0, code: h >= 4 && h <= 10 ? 63 : 3 });
   }
-  var daily = [[68, 51, 90, 63, 0.71], [61, 46, 20, 2, 0], [58, 41, 0, 0, 0], [63, 43, 0, 1, 0], [67, 49, 10, 2, 0], [66, 52, 40, 80, 0.12], [59, 48, 60, 61, 0.34]].map(function (d, k) {
+  var daily = [[68, 51, 90, 63, 0.71], [61, 46, 20, 2, 0], [58, 41, 0, 0, 0], [63, 43, 0, 1, 0], [67, 49, 10, 2, 0], [66, 52, 40, 80, 0.12], [59, 48, 60, 61, 0.34], [62, 47, 15, 2, 0]].map(function (d, k) {
     return { t: t0 + k * 864e5, hi: d[0], lo: d[1], pop: d[2], code: d[3], amt: d[4] };
   });
   return { obs: Date.now(), cur: { temp: 64, feels: 63, dew: 52, rh: 71, pres: 29.88, pres3: 29.93, wspd: 12, wdir: 225, gust: 21, code: 3, vis: 10, uv: 2 },
@@ -554,6 +556,9 @@ function render() {
   var dz = [['Comfortable', 55], ['Sticky', 65], ['Oppressive', 999]];
   var trend = c.pres - c.pres3, arrow = trend <= -0.02 ? ' ↓' : trend >= 0.02 ? ' ↑' : ' →';
   var hi = DATA.daily.length ? DATA.daily[0].hi : null, lo = DATA.daily.length ? DATA.daily[0].lo : null;
+  // Evening (after today's sunset): tomorrow leads, as in the widgets. The high and low line names it ("Wed 54° / 47°") and the 7 days start with it.
+  var eve = now >= st.set && DATA.daily.length > 1, tmr = eve ? DATA.daily[1] : null;
+  var hlLine = hi == null ? '' : eve ? DAYS[new Date(tmr.t).getDay()] + ' ' + round(tmr.hi) + '° / ' + round(tmr.lo) + '°' : 'H ' + round(hi) + '° · L ' + round(lo) + '°';
   var pop12 = 0; for (var k = 0; k <= 12 && k < H.length; k++) pop12 = Math.max(pop12, H[k].pop || 0);
   var amt24 = 0; for (var k2 = 1; k2 <= 24 && k2 < H.length; k2++) amt24 += H[k2].prcp || 0;
   var fog = c.temp - c.dew, base = Math.max(0, fog / 4.4 * 1000);
@@ -590,11 +595,18 @@ function render() {
     srow('Heat stress', S.wetbulb == null ? dash : round(S.wetbulb) + '°', S.wetbulb == null ? '' : zone(S.wetbulb, [['Low', 75], ['Moderate', 80], ['High', 85], ['Dangerous', 999]]), 'wetbulb') +
     srow('Air stability', S.lapse == null ? dash : f1(S.lapse) + ' °C/km', S.lapse == null ? '' : zone(S.lapse, [['Stable', 5.5], ['Typical', 7], ['Steep', 8], ['Very steep', 99]], 'lapse'));
 
+  // An active NWS alert takes the conditions word at the top of the hero, as in the widgets: orange lamp, the event (and how many more), then when it ends.
+  var alertTop = '';
+  if (ALERTS.length) {
+    var a0 = ALERTS[0], e0 = a0.ends ? new Date(a0.ends) : null;
+    alertTop = '<span class="heroAlert"><span class="lamp"></span><b>' + esc(a0.event) + '</b>' + (ALERTS.length > 1 ? '<span class="gray" style="font-weight: 400"> · +' + (ALERTS.length - 1) + '</span>' : '') + '</span>' +
+      (e0 && !isNaN(e0) ? '<span class="gray">Until ' + DAYS[e0.getDay()] + ' ' + fmtT(e0) + '</span>' : '');
+  }
   $('left').innerHTML =
     '<div class="window hero">' +
       '<div class="heroTop"><div class="temp">' + round(c.temp) + '°</div>' +
-        '<div class="heroSide"><span style="font-weight: 500">' + wx(c.code) + '</span>' +
-        (hi != null ? '<span class="gray">H ' + round(hi) + '° · L ' + round(lo) + '°</span>' : '') +
+        '<div class="heroSide">' + (alertTop || '<span style="font-weight: 500">' + wx(c.code) + '</span>') +
+        (hlLine ? '<span class="gray">' + hlLine + '</span>' : '') +
         '<span class="gray">' + rainLine(H) + '</span></div></div>' +
       '<div class="dewBand"><div class="left"><span class="label">Dew point</span><span class="valL">' + round(c.dew) + '°</span></div>' +
         '<span class="verdict">' + zone(c.dew, dz) + '<span class="gray" style="font-weight: 400"> · Feels ' + round(c.feels) + '°</span></span></div>' +
@@ -604,7 +616,7 @@ function render() {
 
   /* right column */
   var alertH = '';
-  if (ALERTS.length) {
+  if (false) {
     var a = ALERTS[0], ends = a.ends ? new Date(a.ends) : null;
     alertH = '<div class="alert"><span class="lamp"></span><div style="min-width: 0"><div class="t">' + esc(a.event) + (ALERTS.length > 1 ? '<span class="gray" style="font-weight: 400"> · +' + (ALERTS.length - 1) + ' more</span>' : '') + '</div>' +
       '<div class="b">' + (ends && !isNaN(ends) ? 'Until ' + DAYS[ends.getDay()] + ' ' + fmtT(ends) + ' · ' : '') + 'National Weather Service</div></div></div>';
@@ -617,11 +629,11 @@ function render() {
       '<div class="week" id="weekSlot"></div><div class="foot cap" id="footSlot"></div>';
   }
   var W = right.clientWidth || 572;
-  var CH = ALERTS.length ? 118 : 170;
+  var CH = 170;
   $('alertSlot').innerHTML = alertH;
   $('chartSlot').innerHTML = '<div class="sechead label"><span>Next 24 h · temperature, dew point, rain</span><span>°F</span></div>' + chart(H, W, CH);
   $('skySlot').innerHTML = skyBlock(now, st);
-  $('weekSlot').innerHTML = '<div class="label">7 days</div><div class="days">' + week(DATA.daily) + '</div>';
+  $('weekSlot').innerHTML = '<div class="label">7 days</div><div class="days">' + week(eve ? DATA.daily.slice(1, 8) : DATA.daily.slice(0, 7), !eve) + '</div>';
   $('footSlot').innerHTML = '<span>Forecast: Open-Meteo · Alerts: NWS · Radar: Iowa Environmental Mesonet</span><span>' + (STATUS.updated ? 'Updated ' + fmtT(new Date(STATUS.updated)) : '') + '</span>';
   buildMap(dark);
 }
@@ -696,19 +708,19 @@ function dayIcon(code) {
   else g = '<path d="M7 15h10.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1A4 4 0 0 0 7 15Z"></path><line x1="8.5" y1="18" x2="7.5" y2="21"></line><line x1="12.5" y1="18" x2="11.5" y2="21"></line><line x1="16.5" y1="18" x2="15.5" y2="21"></line>';
   return '<svg class="wxi" width="22" height="22" viewBox="0 0 24 24" fill="none" style="stroke: var(--gray)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="' + esc(wx(c)) + '">' + g + '</svg>';
 }
-function week(D) {
+function week(D, fromToday) {
   if (!D.length) return '';
   var lo = 1e9, hi = -1e9;
   D.forEach(function (d) { lo = Math.min(lo, d.lo); hi = Math.max(hi, d.hi); });
   var span = Math.max(1, hi - lo);
   return D.map(function (d, k) {
-    var t = new Date(d.t), BH = ALERTS.length ? 24 : 40, top = (hi - d.hi) / span * BH, h = Math.max(4, (d.hi - d.lo) / span * BH);
-    return '<div class="day"><span class="label"' + (k === 0 ? ' style="color: var(--ink)"' : '') + '>' + (k === 0 ? 'Today' : DAYS[t.getDay()]) + '</span>' +
+    var t = new Date(d.t), BH = 40, top = (hi - d.hi) / span * BH, h = Math.max(4, (d.hi - d.lo) / span * BH);
+    return '<div class="day"><span class="label"' + (k === 0 ? ' style="color: var(--ink)"' : '') + '>' + (k === 0 && fromToday ? 'Today' : DAYS[t.getDay()]) + '</span>' +
       dayIcon(d.pop >= 50 && (d.code == null || d.code < 51) ? (d.hi <= 34 ? 71 : 61) : d.code) +  // the icon follows the rain chance too, as in the widgets
       '<span class="val">' + round(d.hi) + '°</span>' +
       '<span class="bar" style="height: ' + BH + 'px"><i style="top: ' + f1(top) + 'px; height: ' + f1(h) + 'px"></i>' +
         // today: an orange dot at the temperature now, ringed in the ground colour, as in the widgets and the app
-        (k === 0 && DATA.cur.temp != null ? '<b class="now" style="top: ' + f1((hi - clamp(DATA.cur.temp, d.lo, d.hi)) / span * BH) + 'px"></b>' : '') + '</span>' +
+        (k === 0 && fromToday && DATA.cur.temp != null ? '<b class="now" style="top: ' + f1((hi - clamp(DATA.cur.temp, d.lo, d.hi)) / span * BH) + 'px"></b>' : '') + '</span>' +
       '<span class="lo">' + round(d.lo) + '°</span>' +
       '<span class="cap"' + (d.pop >= 50 ? ' style="color: var(--ink)"' : '') + '>' + (d.pop == null ? '' : d.pop + '%') + '</span>' +
       '<span class="cap" style="color: var(--ink)">' + (d.amt >= 0.01 ? f2(d.amt) + '″' : '&nbsp;') + '</span></div>';
