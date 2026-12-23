@@ -10,7 +10,7 @@
 <style>
 /* DIALED IN tokens — light */
 :root {
-  --bg: #EEECE7; --panel: #E3E0D9; --line: #CFCBC2; --ink: #1B1B1A; --gray: #5E5B55; --acc: #D44E17;
+  --bg: #EEECE7; --panel: #E3E0D9; --line: #CFCBC2; --ink: #1B1B1A; --gray: #5E5B55; --acc: #D44E17; --moon: #FFFFFF;
   --win: #E3E0D9; --haze: rgba(27,27,26,0.06);
   --recess: inset 0 2px 5px rgba(0,0,0,0.12), inset 0 0 0 1px rgba(0,0,0,0.05);
   --well: inset 0 2px 4px rgba(0,0,0,0.13), inset 0 -1px 0 rgba(255,255,255,0.6);
@@ -18,7 +18,7 @@
 }
 /* dark — switched on by the page at sunset, off at sunrise */
 html.dark {
-  --bg: #161614; --panel: #232220; --line: #34322F; --ink: #ECE9E2; --gray: #9C978E; --acc: #F0692E;
+  --bg: #161614; --panel: #232220; --line: #34322F; --ink: #ECE9E2; --gray: #9C978E; --acc: #F0692E; --moon: #ECE9E2;
   --win: #0B0B0A; --haze: rgba(236,233,226,0.07);
   --recess: inset 0 2px 5px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(0,0,0,0.4);
   --well: inset 0 2px 4px rgba(0,0,0,0.95), inset 0 -1px 0 rgba(255,255,255,0.11);
@@ -382,7 +382,7 @@ function faceMoon(m) {
     (ph > 0.003 ? '<path d="' + arcD(0, ph * 360) + '" fill="none" style="stroke: var(--ink)" stroke-width="6"></path>' : '') +
     '<g style="stroke: var(--ink)" stroke-width="1.5" stroke-linecap="round"><line x1="74" y1="6" x2="74" y2="13"></line><line x1="142" y1="74" x2="135" y2="74"></line><line x1="74" y1="142" x2="74" y2="135"></line><line x1="6" y1="74" x2="13" y2="74"></line></g>' +
     '<circle cx="74" cy="74" r="32" style="fill: var(--line)"></circle>' +
-    (fr > 0.005 ? '<path d="' + lit + '" style="fill: var(--acc)"' + NS + '></path>' : '') +
+    (fr > 0.005 ? '<path d="' + lit + '" style="fill: var(--moon)"' + NS + '></path>' : '') +
     '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="7" style="fill: var(--acc); stroke: var(--panel)" stroke-width="3"' + NS + '></circle>';
   return bigWrap(s, 'Moon dial: one lunar cycle around the ring, new moon at the top. ' + moonName(ph) + ', ' + round(fr * 100) + ' percent lit.');
 }
