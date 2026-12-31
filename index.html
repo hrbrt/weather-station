@@ -613,8 +613,9 @@ function render() {
     [faceArc(S.cape == null ? 0 : S.cape / 4000, 'Storm fuel ' + (S.cape == null ? 'unknown' : round(S.cape) + ' joules per kilogram')), S.cape == null ? '—' : comma(S.cape) + ' J/kg', 'Storm fuel']
   ];
   var dkeys = ['fog', 'wind', 'pres', 'pop', 'base', 'vis', 'rain', 'uv', 'cape'];
-  // shown in order of importance: rain chance, rain amount, wind, pressure, UV, visibility, cloud base, fog gap, then storm fuel to lead into Storm potential. Same order as the app's default panel.
-  var ORDER = [3, 6, 1, 2, 7, 5, 4, 0, 8];
+  // Same order as the app: its main dials (Dew point and Feels like sit in the hero's band above) are Fog gap, Visibility, Wind, Pressure;
+  // then its More dials UV, Cloud base, Rain chance, Rain 24 h; then Storm fuel, leading into Storm potential.
+  var ORDER = [0, 5, 1, 2, 7, 4, 3, 6, 8];
   dials = ORDER.map(function (n) { return dials[n]; }); dkeys = ORDER.map(function (n) { return dkeys[n]; });
   var dh = dials.map(function (d, n) { return '<div class="dial" data-k="' + dkeys[n] + '">' + d[0] + '<span class="val">' + d[1] + '</span><span class="label">' + d[2] + '</span></div>'; }).join('');
 
@@ -623,8 +624,8 @@ function render() {
   var storm =
     srow('Instability', S.li == null ? dash : (S.li < 0 ? '−' : '+') + (Math.abs(S.li) >= 10 ? round(Math.abs(S.li)) : f1(Math.abs(S.li)).replace('.0', '')), S.li == null ? '' : zone(S.li, [['Very unstable', -5.5], ['Unstable', -2.5], ['Slightly', 0], ['Stable', 99]]), 'li') +
     srow('Moisture', S.pwat == null ? dash : f2(S.pwat) + '″', S.pwat == null ? '' : zone(S.pwat, [['Dry', 0.75], ['Moist', 1.25], ['Heavy', 1.75], ['Flooding', 99]]), 'pwat') +
-    srow('Organization', S.shear == null ? dash : round(S.shear) + ' kt', S.shear == null ? '' : zone(S.shear, [['Weak', 20], ['Some', 35], ['Organized', 50], ['Supercells', 999]]), 'shear') +
-    srow('Freezing', S.frz == null ? dash : comma(Math.round(S.frz / 100) * 100) + ' ft', S.frz == null ? '' : zone(S.frz, [['Snow', 1500], ['Mix', 4000], ['Rain, not snow', 1e9]]), 'frz') +
+    srow('Wind shear', S.shear == null ? dash : round(S.shear) + ' kt', S.shear == null ? '' : zone(S.shear, [['Weak', 20], ['Some', 35], ['Organized', 50], ['Supercells', 999]]), 'shear') +
+    srow('Freeze level', S.frz == null ? dash : comma(Math.round(S.frz / 100) * 100) + ' ft', S.frz == null ? '' : zone(S.frz, [['Snow', 1500], ['Mix', 4000], ['Rain, not snow', 1e9]]), 'frz') +
     srow('Heat stress', S.wetbulb == null ? dash : round(S.wetbulb) + '°', S.wetbulb == null ? '' : zone(S.wetbulb, [['Low', 75], ['Moderate', 80], ['High', 85], ['Dangerous', 999]]), 'wetbulb') +
     srow('Air stability', S.lapse == null ? dash : f1(S.lapse) + ' °C/km', S.lapse == null ? '' : zone(S.lapse, [['Stable', 5.5], ['Typical', 7], ['Steep', 8], ['Very steep', 99]], 'lapse'));
 
@@ -704,7 +705,7 @@ function chart(H, W, CH) {
   g += '<line x1="0" y1="' + (CH - 1.5) + '" x2="' + W + '" y2="' + (CH - 1.5) + '"></line>';
   lbl += dry ? '<text x="8" y="' + (CH - 5) + '">No rain next 24 h</text>' : '<text x="8" y="' + (CH - rainH + 8) + '">Rain</text>';
   var pts = function (key) { return H.map(function (h, k) { return f1(X(k)) + ',' + f1(Y(h[key])); }).join(' '); };
-  // rain: hourly amounts, smoothed, scaled so 0.50 in/h fills the band; orange only above 0.30 in/h (heavy), as in the widgets
+  // rain: hourly amounts, smoothed, scaled so 0.50 in/h fills the band; orange above 0.10 in/h (moderate rain and up), as in the app and widgets
   var mx = 0.5, rd = 'M1 ' + (CH - 2);
   for (var s = 0; s <= n * 10; s++) {
     var hr = s / 10, i = Math.floor(hr), f = hr - i;
@@ -719,7 +720,7 @@ function chart(H, W, CH) {
   for (var k = 0; k <= n; k += 3) axis += '<span>' + (k === 0 ? 'Now' : fmtH(new Date(H[k].t))) + '</span>';
   return '<svg width="' + W + '" height="' + CH + '" viewBox="0 0 ' + W + ' ' + CH + '" role="img" aria-label="Next 24 hours of temperature, dew point and rain">' +
     '<defs><linearGradient id="rainG" gradientUnits="userSpaceOnUse" x1="0" y1="' + (CH - 2) + '" x2="0" y2="' + (CH - 2 - rainH) + '">' +
-    '<stop offset="0" style="stop-color: var(--ink)"></stop><stop offset="0.6" style="stop-color: var(--ink)"></stop><stop offset="0.6" style="stop-color: var(--acc)"></stop><stop offset="1" style="stop-color: var(--acc)"></stop></linearGradient></defs>' +
+    '<stop offset="0" style="stop-color: var(--ink)"></stop><stop offset="0.2" style="stop-color: var(--ink)"></stop><stop offset="0.2" style="stop-color: var(--acc)"></stop><stop offset="1" style="stop-color: var(--acc)"></stop></linearGradient></defs>' +
     '<g style="stroke: var(--line)" stroke-width="1">' + g + '</g>' +
     '<polyline points="' + pts('dew') + '" fill="none" style="stroke: var(--gray)" stroke-width="1.5" stroke-dasharray="5 4"></polyline>' +
     '<polyline points="' + pts('temp') + '" fill="none" style="stroke: var(--ink)" stroke-width="2.5" stroke-linejoin="round"></polyline>' +
@@ -877,8 +878,8 @@ var METRICS = {
   vis: { label: 'Visibility', unit: 'mi', y: [0, 10], zones: [['Poor', 0, 1], ['Reduced', 1, 3], ['Fair', 3, 5], ['Good', 5, 10]], th: [[1, 'Poor'], [3, 'Reduced']],
     f: function (v) { return (v >= 9.95 ? '10' : v < 1 ? f1(v) : round(v)) + ' mi'; }, face: function (v) { return faceArc(v / 10, 'Visibility'); },
     meaning: 'How far you can see clearly. Fog, heavy rain and smoke bring it down.', foot: 'Model visibility' },
-  // the reading is the total for the next 24 h; the chart shows each hour's amount, with the widgets' heavy-rain line at 0.30 in/h
-  rain: { label: 'Rain next 24 h', unit: 'in', y: [0, 0.3], zones: [['Dry', 0, 0.01], ['Light', 0.01, 0.25], ['Soaking', 0.25, 1], ['Heavy', 1, 3]], th: [[0.3, 'Heavy rain (per hour)']],
+  // the reading is the total for the next 24 h; the chart shows each hour's amount, with the line at 0.10 in/h where the app and widgets turn rain orange
+  rain: { label: 'Rain next 24 h', unit: 'in', y: [0, 0.3], zones: [['Dry', 0, 0.01], ['Light', 0.01, 0.25], ['Soaking', 0.25, 1], ['Heavy', 1, 3]], th: [[0.1, 'Moderate rain (per hour)']],
     f: function (v) { return f2(v) + '″'; }, face: function (v) { return faceColumn(Math.min(1, v / 1), 'Rain in the next 24 hours'); },
     meaning: 'How much rain is expected to fall in the next 24 hours, measured as depth in a gauge. The chart shows each hour: anything past the dashed line is a heavy downpour.', foot: 'Total precipitation, inches' },
   uv: { label: 'UV', unit: 'index', y: [0, 8], zones: [['Low', 0, 3], ['Moderate', 3, 6], ['High', 6, 8], ['Very high', 8, 12]], th: [[3, 'Moderate'], [6, 'High']],
@@ -893,11 +894,11 @@ var METRICS = {
   pwat: { label: 'Moisture', unit: 'in', y: [0, 2], zones: [['Dry', 0, 0.75], ['Moist', 0.75, 1.25], ['Heavy', 1.25, 1.75], ['Flooding', 1.75, 2.5]], th: [[1.25, 'Heavy rain possible']],
     f: function (v) { return f2(v) + '″'; }, face: function (v) { return faceArc(v / 2.5, 'Moisture'); },
     meaning: 'All the water vapor in the air above you. High values mean any rain can fall heavily.', foot: 'Precipitable water' },
-  shear: { label: 'Organization', unit: 'kt', y: [0, 60], zones: [['Weak', 0, 20], ['Some', 20, 35], ['Organized', 35, 50], ['Supercells', 50, 70]], th: [[35, 'Organized storms possible']],
+  shear: { label: 'Wind shear', unit: 'kt', y: [0, 60], zones: [['Weak', 0, 20], ['Some', 20, 35], ['Organized', 35, 50], ['Supercells', 50, 70]], th: [[35, 'Organized storms possible']],
     f: function (v) { return round(v) + ' kt'; }, face: function () { var S = DATA.storm || {}; return faceHodo(S.low || [0, 0], S.up || [0, 0], 'Wind near the ground and aloft'); },
     meaning: 'How much the wind changes speed and direction with height. More change helps storms organize and last longer.', foot: 'Ground to 18,000 ft (500 hPa) shear' },
-  frz: { label: 'Freezing height', unit: 'ft', y: [0, 16000], zones: [['Snow', 0, 1500], ['Mix', 1500, 4000], ['Rain', 4000, 16000]], th: [[4000, 'Rain or snow below']],
-    f: function (v) { return comma(Math.round(v / 100) * 100) + ' ft'; }, face: function (v) { return faceColumn(v / 16000, 'Freezing height'); },
+  frz: { label: 'Freeze level', unit: 'ft', y: [0, 16000], zones: [['Snow', 0, 1500], ['Mix', 1500, 4000], ['Rain', 4000, 16000]], th: [[4000, 'Rain or snow below']],
+    f: function (v) { return comma(Math.round(v / 100) * 100) + ' ft'; }, face: function (v) { return faceColumn(v / 16000, 'Freeze level'); },
     meaning: 'The height where the air drops below freezing. Near the ground, rain can turn to snow or ice.', foot: 'Freezing level' },
   wetbulb: { label: 'Heat stress', unit: '°F', y: [40, 90], zones: [['Low', 32, 75], ['Moderate', 75, 80], ['High', 80, 85], ['Dangerous', 85, 95]], th: [[75, 'Moderate'], [85, 'Dangerous']],
     f: function (v) { return round(v) + '°'; }, face: function (v) { return faceArc((v - 32) / 63, 'Heat stress'); },
